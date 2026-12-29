@@ -1,0 +1,3 @@
+kind: lambda
+name: receive
+description: Gives each email that ses-mail received to core
