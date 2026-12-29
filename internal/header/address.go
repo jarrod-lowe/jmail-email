@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/idna"
+
+	"github.com/jarrod-lowe/jmail-email/internal/charset"
 )
 
 // Address is somebody in a header. Value is a NormalAddress, and Name is for showing.
@@ -76,7 +78,7 @@ func hasSpecial(s string) bool {
 // would make one person's address into another's.
 func lower(s string) string {
 	return strings.Map(func(r rune) rune {
-		if l := unicode.ToLower(r); notASCII(l) || !notASCII(r) {
+		if l := unicode.ToLower(r); charset.NotASCII(l) || !charset.NotASCII(r) {
 			return l
 		}
 		return r
@@ -224,7 +226,7 @@ func requote(address string) string {
 // little: the sender is then only not known to be verified.
 func (d *decoder) unambiguous(from string) bool {
 	list, err := parseList(from)
-	return err == nil && len(list) == 1 && !strings.ContainsFunc(list[0].Address, notASCII) &&
+	return err == nil && len(list) == 1 && !strings.ContainsFunc(list[0].Address, charset.NotASCII) &&
 		strings.Count(from, "<") <= 1 && !strings.Contains(d.text(list[0].Name), "<") && // <...> in a name or a comment
 		!(strings.Contains(from, ":") && strings.Contains(from, ";")) // a group
 }
