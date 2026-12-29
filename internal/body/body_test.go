@@ -128,6 +128,7 @@ func TestDecoding(t *testing.T) {
 		{"HTML that says its charset", untitled + "<meta charset=windows-1251><p>\xcf\xf0", "Пр", false},
 		{"HTML that says it the old way", untitled + `<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">` + "\xcf\xf0", "Пр", false},
 		{"HTML that says another than its header", asHTML + "<meta charset=windows-1251>é", "é", false},
+		{"HTML in UTF-8 that says windows-1252", untitled + "<meta charset=windows-1252><p>é", "é", false},
 		{"HTML with no charset", untitled + "<p>é", "é", false},
 	})
 }
@@ -165,6 +166,8 @@ func TestHTML(t *testing.T) {
 		{"hidden", "<div hidden>x</div>a", "a"},
 		{"display", `<div style="color:red; Display: NONE !important">x<p>y</div>a`, "a"},
 		{"visibility", `<div style="visibility:hidden">x</div>a`, "a"},
+		{"spaces in a style", "<div style='display :  none'>x</div><div style='color:red;\n\tvisibility:\n hidden ;'>x</div>a", "a"},
+		{"styles that only look like hiding", `<p style="--display:none">a<p style="x-visibility:hidden">b<p style="display:none-such">c`, "a\n\nb\n\nc"},
 		{"a wrapper with no size", `<div style="font-size:0"><p style="font-size:13px">x</p></div>`, "x"},
 		{"hidden in one another", "<div hidden><p hidden>x</p></div><select><option hidden>o</select>a", "a"},
 		{"hidden from screen readers only", "<p aria-hidden=true>x", "x"},

@@ -12,8 +12,7 @@ import (
 // that has its own.
 const (
 	notShown = `noembed, noframes, noscript, script, select, template, textarea, title, [hidden], ` +
-		`[style*="display:none" i], [style*="display: none" i], ` +
-		`[style*="visibility:hidden" i], [style*="visibility: hidden" i]`
+		`[style#=((?i)(^|;)\s*(display\s*:\s*none|visibility\s*:\s*hidden)\s*(!|;|$))]` // #= is goquery's, for a pattern
 
 	// InnerText begins a line for each of these, but doesn't end it.
 	paragraphs = `blockquote, dl, h1, h2, h3, h4, h5, h6, ol, p, pre, table, ul`

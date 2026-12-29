@@ -231,7 +231,8 @@ func (w *walker) decode(content []byte, label string, isHTML bool) string {
 
 	label, _, _ = strings.Cut(label, ";")
 	// It is certain only of a byte order mark, which is right more often than a label. Otherwise it looks for
-	// what a page says, and gives windows-1252 if it doesn't know. Without a label the same is a guess below.
+	// what a page says, and gives windows-1252 if it doesn't know. A page that says windows-1252 itself is
+	// treated the same: if its bytes are valid UTF-8, that is what they are, and not a row of odd accents.
 	_, found, certain := htmlcharset.DetermineEncoding(content, "")
 	if certain || label == "" && isHTML && found != "windows-1252" {
 		label = found
