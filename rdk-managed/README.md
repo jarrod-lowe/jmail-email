@@ -115,6 +115,12 @@ The project's name is in all of them, and AWS cannot rename anything. So `rdk ap
 to change it, or an environment's account, region or state prefix, after the first apply. If
 nothing is deployed yet, run `rdk apply --allow-renames`.
 
+### addresses
+
+- test
+  - received/arn: `/published/test/jmail-email/received/arn`
+  - received/url: `/published/test/jmail-email/received/url`
+
 ### rdk
 
 - test
@@ -127,6 +133,27 @@ nothing is deployed yet, run `rdk apply --allow-renames`.
   - path of its SSM parameters: `/jmail-email/test/`
   - path of the addresses that projects publish for each other: `/published/test/`
   - path of the addresses that it publishes: `/published/test/jmail-email/`
+
+### receive
+
+- test
+  - function: `jmail-email-test-receive`
+  - execution role: `jmail-email-test-receive`
+  - log group: `/jmail-email/test/receive`
+
+### received
+
+- test
+  - queue: `jmail-email-test-received`
+  - set-aside queue: `jmail-email-test-received-set-aside`
+
+## Settings from policies
+
+A policy in `rdk/` says what a size, or another name that a definition asks for,
+means in each type of environment, and what holds where a definition says nothing. A
+value in a definition comes before a default.
+
+- `received`: `retry.waits_seconds` is [10, 20, 30, 60] in every environment (retry `usual`, from `rdk/queues.yaml`, by a default)
 
 ## Bootstrap
 
@@ -244,6 +271,9 @@ your definitions: `rdk apply` writes the list, `rdk-managed/pipeline/checks.json
 Those of Go also run whenever git tracks a `go.mod` outside `rdk-managed/`, and
 `terraform` whenever there is a `terraform/` directory. The list is:
 
+- `go-lint`: golangci-lint finds no usual mistakes in the Go code, security among them, and gofmt nothing to change. It needs Go. Your settings: `.golangci.yml`. To accept a finding: `//nolint:<linter> // <reason>` at the end of the line.
+- `go-test`: every Go module that git tracks, outside `testdata` and `vendor`, builds, and its tests pass with the race detector. `go mod tidy` has nothing to change, and the downloaded modules are those in `go.sum`. It needs Go and a C compiler.
+- `go-vuln`: the Go code reaches no known vulnerability, in a dependency or in Go itself, says govulncheck. It needs Go. To accept one for now: a line in `.govulncheck-accept`, below.
 - `hook-check`: your own, `hooks/check`. Until you write one it does nothing.
 - `markdown`: rumdl finds no mistakes in the Markdown files, or in the links in them to files and headings here. Your settings: `.rumdl.toml`. To accept a finding: `<!-- rumdl-disable-next-line MD000 -->` on the line before, and the reason in a comment above that.
 - `secrets`: betterleaks finds no passwords, tokens or private keys in any commit that led to this one. What was removed later counts, as the history still has it. On your computer it also looks in what is not committed. Your settings: `.betterleaks.toml`. To accept a finding: its fingerprint on a line in `.betterleaksignore`, and the reason on the line before, after a `#`.
@@ -267,6 +297,19 @@ GitHub and HashiCorp, with `curl`, `tar`, `xz` and `unzip`. A download is used o
 has the hash that is there. On your computer they are kept in `~/.cache/rdk/tools`, which
 you can delete at any time. A tool of yours, of another version, is not used, so that the
 results are the same everywhere.
+
+### Vulnerabilities
+
+`go-vuln` can fail with no change to the code, as vulnerabilities become known every day.
+Raise the version of the dependency, or of Go in `go.mod`, as it says. If that is not
+possible yet, accept it with a line in `.govulncheck-accept`, a file of yours in the root:
+its id, the last day that you accept it, and the reason.
+
+```text
+GO-2026-1234 2026-12-31 there is no release with the fix yet
+```
+
+After that day the check fails again. A line without a date or a reason is an error.
 
 ### The weekly run
 
@@ -505,3 +548,64 @@ When it is done, go back to where you were:
 ```sh
 cd -
 ```
+
+## Addresses for other projects
+
+Each environment publishes these in SSM Parameter Store, as plain text. Every project of
+rdk's in the same AWS account may read them in its environment with the same name. That lets
+it find them, and not call them.
+
+### addresses addresses
+
+- Description: Where ses-mail finds the queue of received emails
+- Address received: of received
+
+## Queues
+
+A queue with a function gives it each message, and a method of the function's Handler gets it. If the
+method returns an error, the message waits, and is tried again. The waits, and so the number of tries, are
+the policy's (`retry.waits_seconds`). After the last try the message goes to a second queue, whose name
+ends in `-set-aside`. The function's log says why, and never what is in the message. SQS deletes a
+message 14 days after it was sent, from either queue.
+
+To send set-aside messages back, once their cause is fixed, an administrator can:
+
+1. In the SQS console, choose the set-aside queue, and then **Start DLQ redrive**.
+2. Choose **Redrive to source queue(s)**, and then **Redrive messages**.
+
+Or with the AWS CLI, and the ARN of the set-aside queue:
+
+```sh
+aws sqs start-message-move-task --source-arn <the set-aside queue's ARN>
+```
+
+Each message then gets all its tries again. rdk's own roles can do neither.
+
+A deployment cannot delete a queue while it has deletion protection. To delete one, set
+`deletion_protection: false` and deploy, and then remove the definition and deploy again. All its messages
+go with it. To take the function away from a queue deletes its set-aside queue, so that needs the same first
+step. If you remove the definition without it, the deployment fails: both queues and their messages stay, but
+the function may not get them any more. Put the definition back, and deploy.
+
+### received Queue
+
+- Description: Emails that ses-mail received, waiting to be given to core
+- Function: `receive`
+- Method: `Received, for a Delivery`
+- Connected from: nothing
+
+## Connections
+
+### addresses (published-addresses)
+
+Publishes for other projects:
+
+- `received/arn`, from received (queue)
+- `received/url`, from received (queue)
+
+### received (queue)
+
+Published for other projects:
+
+- `received/arn`, by addresses
+- `received/url`, by addresses

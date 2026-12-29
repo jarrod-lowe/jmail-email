@@ -1,0 +1,9 @@
+kind: queue
+name: received
+description: Emails that ses-mail received, waiting to be given to core
+function: receive
+message: { type: Delivery }
+senders:
+  # ses-mail's rule, which is made in step 3.15 of the plan. Until then nothing outside the project can send.
+  - rule: { dev: ses-mail-route-to-jmail-test }
+    bus: { dev: ses-mail-email-routing-test }
