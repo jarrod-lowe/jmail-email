@@ -83,15 +83,68 @@ func lower(s string) string {
 	}, s)
 }
 
-// entries splits a list at each comma or semicolon that isn't in quotes. A quote that nothing closes is only
-// a character.
-var entries = regexp.MustCompile(`(?:"[^"]*"|[^,;])+`)
+// entry is one part of a list, as written and without its comments.
+type entry struct {
+	whole, bare string
+}
+
+// entries splits a list at each comma or semicolon that isn't in quotes or a comment. A quote or bracket that
+// nothing closes is only a character.
+func entries(list string) []entry {
+	quotes, comments := pairs(list)
+	var all []entry
+	var bare strings.Builder
+	start := 0
+	for i := 0; i < len(list); i++ {
+		if end := quotes[i]; end > 0 {
+			bare.WriteString(list[i : end+1])
+			i = end
+		} else if end := comments[i]; end > 0 {
+			bare.WriteByte(' ')
+			i = end
+		} else if list[i] == ',' || list[i] == ';' {
+			all = append(all, entry{list[start:i], bare.String()})
+			bare.Reset()
+			start = i + 1
+		} else {
+			bare.WriteByte(list[i])
+		}
+	}
+	return append(all, entry{list[start:], bare.String()})
+}
+
+// pairs gives where each quote and round bracket would close, if something closes it. It looks at each
+// character once, as looking for the end of each one would take too long when there are many.
+func pairs(list string) (quotes, comments map[int]int) {
+	quotes, comments = map[int]int{}, map[int]int{}
+	var open []int
+	quote := -1
+	for i := 0; i < len(list); i++ {
+		switch list[i] {
+		case '\\':
+			i++
+		case '"':
+			if quote >= 0 {
+				quotes[quote] = i
+			}
+			quote = i
+		case '(':
+			open = append(open, i)
+		case ')':
+			if len(open) > 0 {
+				comments[open[len(open)-1]] = i
+				open = open[:len(open)-1]
+			}
+		}
+	}
+	return quotes, comments
+}
 
 // asWritten hides encoded words from net/mail, which would decode some of the names that it gives and not the
-// quoted ones. Nobody could then tell which are done. The character is one that an email has no use for.
+// quoted ones. Nobody could then tell which are done. If the character that hides them is there already, it is doubled.
 var (
-	asWritten = strings.NewReplacer("=?", "\uE000?")
-	shown     = strings.NewReplacer("\uE000?", "=?")
+	asWritten = strings.NewReplacer("=?", "\uE000?", "\uE000", "\uE000\uE000")
+	shown     = strings.NewReplacer("\uE000?", "=?", "\uE000\uE000", "\uE000")
 )
 
 // parseList reads a valid list, and leaves the encoded words in its names.
@@ -114,10 +167,10 @@ func (d *decoder) addresses(value string) []Address {
 	}
 	d.lossy = true
 	var all []Address
-	for _, entry := range entries.FindAllString(value, -1) {
-		list, err := parseList(entry)
+	for _, e := range entries(value) {
+		list, err := parseList(e.whole)
 		if err != nil {
-			list = salvage(entry)
+			list = salvage(e.bare)
 		}
 		all = append(all, d.normal(list)...)
 	}

@@ -277,6 +277,8 @@ func TestHostileTime(t *testing.T) {
 	}
 	tests := map[string]string{
 		"comments":                full("To: ", "("),
+		"comments, then a comma":  full("To: ,", "()("),
+		"nested commas":           full("To: ,(", "a,(b)"),
 		"comments after a name":   full("To: a (", "()("),
 		"comments in a date":      full("Date: ", "("),
 		"backslashes":             full("To: \"", `\`),

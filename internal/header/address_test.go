@@ -2,6 +2,7 @@ package header
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -170,6 +171,41 @@ func TestNamesAreDecodedOnce(t *testing.T) {
 		got := newDecoder().addresses(in)
 		if len(got) != 1 || got[0] != (Address{Name: want, Value: "a@example.com"}) {
 			t.Errorf("addresses(%q) = %+v, want the name %q", in, got, want)
+		}
+	}
+}
+
+func TestSalvageLeavesComments(t *testing.T) {
+	for in, want := range map[string]string{
+		`a@example.com (old contact, b@example.com), invalid`:          "a@example.com",
+		`a@example.com (old (very; b@example.com), c@example.com), no`: "a@example.com",
+		`no such (b@example.com), a@example.com`:                       "a@example.com",
+		`no such (was <b@example.com>) <a@example.com>`:                "a@example.com",
+		`a@example.com (\), b@example.com), no`:                        "a@example.com",
+		`"Smith (Al" <a@example.com>, no, b@example.com (x)`:           "a@example.com b@example.com",
+		`Al :( <a@example.com>, b@example.com`:                         "a@example.com b@example.com",
+		`"Al <a@example.com>, b@example.com`:                           "a@example.com b@example.com",
+		`"Al, Smith" x: <a@example.com>, b@example.com`:                "a@example.com b@example.com",
+	} {
+		var got []string
+		for _, a := range newDecoder().addresses(in) {
+			got = append(got, a.Value)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("addresses(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHidingCharacterInAnAddress(t *testing.T) {
+	for _, in := range []string{"a\uE000?@example.com", "a\uE000\uE000?@example.com", "a\uE000=?@example.com"} {
+		d := newDecoder()
+		got := d.addresses(in)
+		if len(got) != 1 || got[0].Value != in {
+			t.Errorf("addresses(%q) = %+v, want it unchanged", in, got)
+		}
+		if d.unambiguous(in) {
+			t.Errorf("unambiguous(%q) = true, want false", in)
 		}
 	}
 }
