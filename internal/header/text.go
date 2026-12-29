@@ -3,7 +3,6 @@ package header
 import (
 	"io"
 	"mime"
-	"net/mail"
 	"regexp"
 	"strings"
 	"unicode"
@@ -19,7 +18,6 @@ import (
 // decoder decodes values, and remembers if it had to guess.
 type decoder struct {
 	words mime.WordDecoder
-	mail  mail.AddressParser
 	lossy bool
 }
 
@@ -30,7 +28,6 @@ func newDecoder() *decoder {
 		content, err := io.ReadAll(r)
 		return strings.NewReader(d.fromCharset(charset, string(content))), err
 	}
-	d.mail.WordDecoder = &d.words
 	return d
 }
 

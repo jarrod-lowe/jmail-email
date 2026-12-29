@@ -159,3 +159,17 @@ func TestSoleFrom(t *testing.T) {
 		})
 	}
 }
+
+func TestNamesAreDecodedOnce(t *testing.T) {
+	for in, want := range map[string]string{
+		`=?utf-8?Q?=3D=3Futf-8=3FQ=3FAlice=3F=3D?= <a@example.com>`:   "=?utf-8?Q?Alice?=",
+		`"=?utf-8?Q?=3D=3Futf-8=3FQ=3FAlice=3F=3D?=" <a@example.com>`: "=?utf-8?Q?Alice?=",
+		`=?utf-8?Q?Al?= =?utf-8?Q?ice?= Smith <a@example.com>`:        "Alice Smith",
+		`"=?utf-8?Q?Al=C3=AFce?=" <a@example.com>`:                    "Alïce",
+	} {
+		got := newDecoder().addresses(in)
+		if len(got) != 1 || got[0] != (Address{Name: want, Value: "a@example.com"}) {
+			t.Errorf("addresses(%q) = %+v, want the name %q", in, got, want)
+		}
+	}
+}

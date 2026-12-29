@@ -87,20 +87,35 @@ func lower(s string) string {
 // a character.
 var entries = regexp.MustCompile(`(?:"[^"]*"|[^,;])+`)
 
+// asWritten hides encoded words from net/mail, which would decode some of the names that it gives and not the
+// quoted ones. Nobody could then tell which are done. The character is one that an email has no use for.
+var (
+	asWritten = strings.NewReplacer("=?", "\uE000?")
+	shown     = strings.NewReplacer("\uE000?", "=?")
+)
+
+// parseList reads a valid list, and leaves the encoded words in its names.
+func parseList(value string) ([]*mail.Address, error) {
+	list, err := mail.ParseAddressList(asWritten.Replace(value))
+	for _, a := range list {
+		a.Name, a.Address = shown.Replace(a.Name), shown.Replace(a.Address)
+	}
+	return list, err
+}
+
 // addresses reads a list. If any of it is wrong, it reads each entry alone, so that a bad one doesn't take the
 // others with it.
 func (d *decoder) addresses(value string) []Address {
-	value = ownCharsets(value)
 	if strings.Trim(value, " \t") == "" {
 		return nil
 	}
-	if list, err := d.mail.ParseList(value); err == nil {
+	if list, err := parseList(value); err == nil {
 		return d.normal(list)
 	}
 	d.lossy = true
 	var all []Address
 	for _, entry := range entries.FindAllString(value, -1) {
-		list, err := d.mail.ParseList(entry)
+		list, err := parseList(entry)
 		if err != nil {
 			list = salvage(entry)
 		}
@@ -157,8 +172,8 @@ func requote(address string) string {
 // unambiguous says whether any parser would find the same single address in a From header. Strictness costs
 // little: the sender is then only not known to be verified.
 func (d *decoder) unambiguous(from string) bool {
-	a, err := d.mail.Parse(from)
-	return err == nil && !strings.ContainsFunc(a.Address, notASCII) &&
-		strings.Count(from, "<") <= 1 && !strings.Contains(d.text(a.Name), "<") && // <...> in a name or a comment
+	list, err := parseList(from)
+	return err == nil && len(list) == 1 && !strings.ContainsFunc(list[0].Address, notASCII) &&
+		strings.Count(from, "<") <= 1 && !strings.Contains(d.text(list[0].Name), "<") && // <...> in a name or a comment
 		!(strings.Contains(from, ":") && strings.Contains(from, ";")) // a group
 }
