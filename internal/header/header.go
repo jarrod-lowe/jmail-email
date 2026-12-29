@@ -3,8 +3,7 @@
 // Bad email is never an error. What can be read is returned, and Lossy or Truncated says that it isn't
 // everything. The work grows with the size of the block, which has a limit, whatever is in it.
 //
-// The limits on MIME depth, the number of parts and the decoded size aren't here. They come with the parser
-// for bodies.
+// The limits on MIME depth, the number of parts and the decoded size are in the body package.
 package header
 
 import (
@@ -16,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jarrod-lowe/jmail-email/internal/charset"
 )
 
 // MaxBytes is the most of the header block that is read. The blank line after it doesn't count.
@@ -74,13 +75,13 @@ func (h Header) SoleFrom() (Address, bool) {
 
 // Text decodes the first header with this name as text. It is empty if there is none.
 func (h Header) Text(name string) string {
-	return newDecoder().text(h.first(name))
+	return newDecoder().text(h.First(name))
 }
 
 // Links gives the http, https and mailto URLs of the first header with this name, such as List-Unsubscribe.
 func (h Header) Links(name string) []string {
 	var links []string
-	for _, link := range bracketed(h.first(name)) {
+	for _, link := range bracketed(h.First(name)) {
 		scheme, _, _ := strings.Cut(link, ":")
 		switch strings.ToLower(scheme) {
 		case "http", "https", "mailto":
@@ -90,7 +91,8 @@ func (h Header) Links(name string) []string {
 	return links
 }
 
-func (h Header) first(name string) string {
+// First gives the first header with this name as it was written, like Fields. It is empty if there is none.
+func (h Header) First(name string) string {
 	for _, f := range h.Fields {
 		if strings.EqualFold(f.Name, name) {
 			return f.Value
@@ -115,10 +117,10 @@ func (h *Header) parse() {
 			froms++
 		}
 	}
-	h.soleFrom = froms == 1 && len(h.From) == 1 && d.unambiguous(h.first("From"))
+	h.soleFrom = froms == 1 && len(h.From) == 1 && d.unambiguous(h.First("From"))
 
-	h.Subject = d.text(h.first("Subject"))
-	if date := d.text(h.first("Date")); date != "" {
+	h.Subject = d.text(h.First("Subject"))
+	if date := d.text(h.First("Date")); date != "" {
 		sent, err := mail.ParseDate(date)
 		if err != nil {
 			d.lossy = true
@@ -126,11 +128,11 @@ func (h *Header) parse() {
 			h.Date = sent.UTC()
 		}
 	}
-	if ids := messageIDs(h.first("Message-ID")); len(ids) > 0 {
+	if ids := messageIDs(h.First("Message-ID")); len(ids) > 0 {
 		h.MessageID = ids[0]
 	}
-	h.InReplyTo = messageIDs(h.first("In-Reply-To"))
-	h.References = messageIDs(h.first("References"))
+	h.InReplyTo = messageIDs(h.First("In-Reply-To"))
+	h.References = messageIDs(h.First("References"))
 	h.Lossy = h.Lossy || d.lossy
 }
 
@@ -241,7 +243,7 @@ func (b *block) endField() {
 	}
 	b.open = false
 	f := &b.fields[len(b.fields)-1]
-	value, ok := validUTF8(string(bytes.Trim(b.value, " \t")))
+	value, ok := charset.Valid(string(bytes.Trim(b.value, " \t")))
 	f.Value = value
 	if !ok {
 		b.lossy = true

@@ -5,3 +5,5 @@ The email part of jmail, a personal messaging service. It takes in what
 [`jmail-core`](https://github.com/jarrod-lowe/jmail-core), which keeps it. Later it will send email too.
 
 The parser for an email's headers is the Go package [`internal/header`](internal/header/header.go).
+Its text and the preview come from [`internal/body`](internal/body/body.go), which uses the library
+[enmime](https://github.com/jhillyerd/enmime) to take the email apart.
