@@ -151,7 +151,7 @@ var (
 func parseList(value string) ([]*mail.Address, error) {
 	list, err := mail.ParseAddressList(asWritten.Replace(value))
 	for _, a := range list {
-		a.Name, a.Address = shown.Replace(a.Name), shown.Replace(a.Address)
+		a.Name, a.Address = shown.Replace(a.Name), requote(shown.Replace(a.Address))
 	}
 	return list, err
 }
@@ -205,9 +205,6 @@ func (d *decoder) normal(list []*mail.Address) []Address {
 	for _, a := range list {
 		value, ok := NormalAddress(a.Address)
 		if !ok {
-			value, ok = NormalAddress(requote(a.Address))
-		}
-		if !ok {
 			d.lossy = true
 			continue
 		}
@@ -216,7 +213,8 @@ func (d *decoder) normal(list []*mail.Address) []Address {
 	return all
 }
 
-// requote puts back the quotes that net/mail takes off a local part.
+// requote puts quotes round a local part, as net/mail takes them off. Any that are left are part of the address.
+// NormalAddress removes those that aren't needed.
 func requote(address string) string {
 	at := max(strings.LastIndexByte(address, '@'), 0)
 	return `"` + quote.Replace(address[:at]) + `"` + address[at:]

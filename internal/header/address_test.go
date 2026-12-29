@@ -209,3 +209,18 @@ func TestHidingCharacterInAnAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotesInALocalPart(t *testing.T) {
+	for in, want := range map[string]string{
+		`"\"alice\""@example.com`:      `"\"alice\""@example.com`,
+		`"alice"@example.com`:          `alice@example.com`,
+		`Al <"al ice"@example.com>`:    `"al ice"@example.com`,
+		`Al <"a\\b"@example.com>`:      `"a\\b"@example.com`,
+		`Al, <"alice"@example.com>, x`: `alice@example.com`, // salvaged
+	} {
+		got := newDecoder().addresses(in)
+		if len(got) != 1 || got[0].Value != want {
+			t.Errorf("addresses(%q) = %+v, want %q", in, got, want)
+		}
+	}
+}
