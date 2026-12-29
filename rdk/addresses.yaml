@@ -1,0 +1,6 @@
+kind: published-addresses
+name: addresses
+description: Where ses-mail finds the queue of received emails
+addresses:
+  received:
+    target: received

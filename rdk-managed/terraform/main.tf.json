@@ -22,5 +22,61 @@
         }
       }
     }
+  },
+  "module": {
+    "rdk_published_addresses": {
+      "parameters": {
+        "received/arn": {
+          "definition": "addresses",
+          "name": "${var.names[\"addresses\"][\"received/arn\"]}",
+          "value": "${module.received.arn}"
+        },
+        "received/url": {
+          "definition": "addresses",
+          "name": "${var.names[\"addresses\"][\"received/url\"]}",
+          "value": "${module.received.url}"
+        }
+      },
+      "source": "./modules/published-addresses"
+    },
+    "receive": {
+      "callers": {
+        "received": "${module.received.for_function}"
+      },
+      "description": "Gives each email that ses-mail received to core",
+      "environment": "${var.environment}",
+      "log_group_name": "${replace(replace(var.names[\"receive\"][\"log_group_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "memory_mb": 128,
+      "name": "${replace(replace(var.names[\"receive\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "role_boundary_name": "${var.roles.boundary}",
+      "role_name": "${replace(replace(var.names[\"receive\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "role_path": "${var.roles.path}",
+      "source": "./modules/lambda",
+      "timeout_seconds": 10,
+      "zip_path": "${path.module}/../../.rdk/build/receive.zip"
+    },
+    "received": {
+      "description": "Emails that ses-mail received, waiting to be given to core",
+      "function_arn": "${module.receive.function_arn}",
+      "function_role_name": "${module.receive.role_name}",
+      "function_timeout_seconds": "${module.receive.timeout_seconds}",
+      "name": "${replace(replace(var.names[\"received\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "retry": {
+        "waits_seconds": [
+          10,
+          20,
+          30,
+          60
+        ]
+      },
+      "senders": {
+        "0": {
+          "bus": "ses-mail-email-routing-test",
+          "rule": "ses-mail-route-to-jmail-test"
+        }
+      },
+      "set_aside_name": "${replace(replace(var.names[\"received\"][\"set_aside_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "source": "./modules/queue"
+    }
   }
 }

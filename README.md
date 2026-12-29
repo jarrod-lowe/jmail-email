@@ -5,3 +5,7 @@ The email part of jmail, a personal messaging service. It takes in what
 [`jmail-core`](https://github.com/jarrod-lowe/jmail-core), which keeps it. Later it will send email too.
 
 The parser for an email's headers is the Go package [`internal/header`](internal/header/header.go).
+
+`ses-mail` puts each email it receives, as a few fields and no content, on the queue `received`. The function
+[`receive`](handlers/receive/received_queue.go) handles them. **It isn't built yet, so it always fails:** a message
+is tried five times, and is then set aside in a second queue. There is no alarm on that queue yet.
