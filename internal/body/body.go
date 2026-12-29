@@ -88,7 +88,7 @@ func read(r io.Reader, h header.Header, maxBytes, maxText int) (Body, error) {
 
 	w := walker{left: maxText, deadline: deadline}
 	text, _ := w.part(root, false)
-	return Body{Text: tidy(text), Lossy: w.lossy, Truncated: w.truncated || l.passed}, l.err
+	return Body{Text: text, Lossy: w.lossy, Truncated: w.truncated || l.passed}, l.err
 }
 
 // limited ends quietly when a limit is passed or r fails, as what was read before that is to be kept. It hands
@@ -140,7 +140,7 @@ type walker struct {
 	lossy, truncated bool
 }
 
-// part gives the text of p, and whether some of it was HTML.
+// part gives the text of p, which is empty if it shows nothing, and whether some of it was HTML.
 func (w *walker) part(p *enmime.Part, inDigest bool) (text string, isHTML bool) {
 	for _, e := range p.Errors {
 		if e.Name != enmime.ErrorMissingContentType {
@@ -162,11 +162,11 @@ func (w *walker) part(p *enmime.Part, inDigest bool) (text string, isHTML bool) 
 			return "", false
 		}
 		w.lossy = true
-		return w.decode(p.Content, params["charset"], false), false
+		return tidy(w.decode(p.Content, params["charset"], false)), false
 	case kind == "text/html":
-		return w.html(w.decode(p.Content, params["charset"], true)), true
+		return tidy(w.html(w.decode(p.Content, params["charset"], true))), true
 	case kind == "text/plain", !strings.Contains(kind, "/") && !inDigest: // a digest has messages
-		return w.decode(p.Content, params["charset"], false), false
+		return tidy(w.decode(p.Content, params["charset"], false)), false
 	}
 	return "", false
 }
@@ -181,7 +181,7 @@ func (w *walker) multipart(p *enmime.Part) (text string, isHTML bool) {
 	case "multipart/alternative": // the last is the best, but one with HTML is better
 		for i := len(parts) - 1; i >= 0; i-- {
 			t, h := w.part(parts[i], false)
-			if t = strings.TrimSpace(t); t != "" && (h || text == "") {
+			if t != "" && (h || text == "") {
 				text, isHTML = t, h
 			}
 			if isHTML {
@@ -200,7 +200,7 @@ func (w *walker) multipart(p *enmime.Part) (text string, isHTML bool) {
 			}
 		}
 		for _, child := range parts {
-			if text, isHTML = w.part(child, false); strings.TrimSpace(text) != "" {
+			if text, isHTML = w.part(child, false); text != "" {
 				break
 			}
 		}
@@ -210,7 +210,7 @@ func (w *walker) multipart(p *enmime.Part) (text string, isHTML bool) {
 	var all []string
 	for _, child := range parts {
 		t, h := w.part(child, p.ContentType == "multipart/digest")
-		if strings.TrimSpace(t) != "" {
+		if t != "" {
 			all, isHTML = append(all, t), isHTML || h
 		}
 	}

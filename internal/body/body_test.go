@@ -79,6 +79,7 @@ func TestParts(t *testing.T) {
 		{"alternative", multi("alternative", asPlain+"plain", asHTML+"<p>html"), "html", false},
 		{"alternative, HTML first", multi("alternative", asHTML+"<p>html", asPlain+"plain"), "html", false},
 		{"alternative, HTML shows nothing", multi("alternative", asPlain+"plain", asHTML+"<img src=x>"), "plain", false},
+		{"alternative, HTML has only filler", multi("alternative", asPlain+"plain", asHTML+"<p>&#8203;&nbsp;&zwnj;</p>"), "plain", false},
 		{"alternative with a calendar", multi("alternative", asPlain+"plain", "Content-Type: text/calendar\n\nBEGIN"), "plain", false},
 		{"alternative with pictures", multi("alternative", asPlain+"plain",
 			"Content-Type: multipart/related; boundary=C\n\n"+inside("C", asHTML+"<p>html", image)), "html", false},
