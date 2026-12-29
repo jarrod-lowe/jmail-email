@@ -1,0 +1,5 @@
+# jmail-email
+
+The email part of jmail, a personal messaging service. It takes in what
+[`ses-mail`](https://github.com/jarrod-lowe/ses-mail) receives, reads each email, and gives it to
+[`jmail-core`](https://github.com/jarrod-lowe/jmail-core), which keeps it. Later it will send email too.
