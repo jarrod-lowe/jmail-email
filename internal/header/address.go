@@ -1,0 +1,164 @@
+package header
+
+import (
+	"net/mail"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/idna"
+)
+
+// Address is somebody in a header. Value is a NormalAddress, and Name is for showing.
+type Address struct {
+	Name, Value string
+}
+
+// special is what a local part may have only in quotes, and a domain not at all.
+const special = "\"(),:;<>@[\\]"
+
+// maxDomain is the longest domain that is converted, as the time that takes grows with the square. DNS allows
+// 253 bytes in ASCII.
+const maxDomain = 1024
+
+var (
+	quotedLocal = regexp.MustCompile(`^"((?:[^"\\]|\\.)+)"$`)
+	escaped     = regexp.MustCompile(`\\(.)`)
+	quote       = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+	// domains accepts what is used, such as underscores, and not only what the standards allow.
+	domains = idna.New(idna.MapForLookup(), idna.Transitional(false), idna.StrictDomainName(false), idna.CheckHyphens(false))
+)
+
+// NormalAddress gives the one form in which an address is stored and compared: in lower case, with an
+// internationalised domain in ASCII, and with quotes only if it needs them. A +tag stays. ok is false if it
+// isn't a local part, an @ and a domain.
+func NormalAddress(address string) (normal string, ok bool) {
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 || !utf8.ValidString(address) || strings.ContainsFunc(address, unicode.IsControl) {
+		return "", false
+	}
+	local, domain := lower(address[:at]), lower(address[at+1:])
+
+	if match := quotedLocal.FindStringSubmatch(local); match != nil {
+		local = escaped.ReplaceAllString(match[1], "$1")
+		if hasSpecial(local) {
+			local = `"` + quote.Replace(local) + `"`
+		}
+	} else if local == "" || hasSpecial(local) {
+		return "", false
+	}
+
+	if literal, isLiteral := strings.CutPrefix(domain, "["); isLiteral {
+		literal, closed := strings.CutSuffix(literal, "]")
+		if !closed || hasSpecial(strings.ReplaceAll(literal, ":", "")) {
+			return "", false
+		}
+		return local + "@" + domain, true
+	}
+	if domain == "" || hasSpecial(domain) {
+		return "", false
+	}
+	if len(domain) <= maxDomain {
+		if ascii, err := domains.ToASCII(domain); err == nil && ascii != "" && !hasSpecial(ascii) {
+			domain = ascii
+		}
+	}
+	return local + "@" + domain, true
+}
+
+func hasSpecial(s string) bool {
+	return strings.ContainsAny(s, special) || strings.ContainsFunc(s, unicode.IsSpace)
+}
+
+// lower is strings.ToLower, but no other character becomes an ASCII one, such as the Kelvin sign a k. That
+// would make one person's address into another's.
+func lower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if l := unicode.ToLower(r); notASCII(l) || !notASCII(r) {
+			return l
+		}
+		return r
+	}, s)
+}
+
+// entries splits a list at each comma or semicolon that isn't in quotes. A quote that nothing closes is only
+// a character.
+var entries = regexp.MustCompile(`(?:"[^"]*"|[^,;])+`)
+
+// addresses reads a list. If any of it is wrong, it reads each entry alone, so that a bad one doesn't take the
+// others with it.
+func (d *decoder) addresses(value string) []Address {
+	value = ownCharsets(value)
+	if strings.Trim(value, " \t") == "" {
+		return nil
+	}
+	if list, err := d.mail.ParseList(value); err == nil {
+		return d.normal(list)
+	}
+	d.lossy = true
+	var all []Address
+	for _, entry := range entries.FindAllString(value, -1) {
+		list, err := d.mail.ParseList(entry)
+		if err != nil {
+			list = salvage(entry)
+		}
+		all = append(all, d.normal(list)...)
+	}
+	return all
+}
+
+var angleAddress = regexp.MustCompile(`<([^<>]*@[^<>]*)>`)
+
+// salvage finds the address in an entry that isn't valid: the last in angle brackets, or else the only word
+// with an @.
+func salvage(entry string) []*mail.Address {
+	if all := angleAddress.FindAllStringSubmatchIndex(entry, -1); all != nil {
+		last := all[len(all)-1]
+		return []*mail.Address{{Name: strings.Trim(entry[:last[0]], " \t\"<"), Address: strings.TrimSpace(entry[last[2]:last[3]])}}
+	}
+	var found []*mail.Address
+	for _, word := range strings.Fields(entry) {
+		if strings.Contains(word, "@") {
+			found = append(found, &mail.Address{Address: strings.Trim(word, "<>()\"':")})
+		}
+	}
+	if len(found) != 1 {
+		return nil
+	}
+	return found
+}
+
+// normal leaves out what NormalAddress refuses. Names are decoded only here, so what is in an encoded word
+// can't become an address.
+func (d *decoder) normal(list []*mail.Address) []Address {
+	var all []Address
+	for _, a := range list {
+		value, ok := NormalAddress(a.Address)
+		if !ok {
+			value, ok = NormalAddress(requote(a.Address))
+		}
+		if !ok {
+			d.lossy = true
+			continue
+		}
+		all = append(all, Address{Name: d.text(a.Name), Value: value})
+	}
+	return all
+}
+
+// requote puts back the quotes that net/mail takes off a local part.
+func requote(address string) string {
+	at := max(strings.LastIndexByte(address, '@'), 0)
+	return `"` + quote.Replace(address[:at]) + `"` + address[at:]
+}
+
+// unambiguous says whether any parser would find the same single address in a From header. Strictness costs
+// little: the sender is then only not known to be verified.
+func (d *decoder) unambiguous(from string) bool {
+	a, err := d.mail.Parse(from)
+	return err == nil && !strings.ContainsFunc(a.Address, notASCII) &&
+		strings.Count(from, "<") <= 1 && !strings.Contains(d.text(a.Name), "<") && // <...> in a name or a comment
+		!(strings.Contains(from, ":") && strings.Contains(from, ";")) // a group
+}
