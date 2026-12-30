@@ -4,7 +4,7 @@
 // Bad email is never an error. What can be read is returned, and Lossy or Truncated says that it isn't
 // everything. The work and the memory have limits, whatever is in the email.
 //
-// Text that a style sheet hides is still there, and so is text with no size or in the colour of its background.
+// Text that a person wouldn't see isn't there, as far as hide can tell.
 package body
 
 import (
