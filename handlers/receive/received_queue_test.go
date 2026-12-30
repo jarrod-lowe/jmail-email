@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
-
-	"github.com/jarrod-lowe/jmail-email/rdk-managed/queue"
 )
 
 // agreed is a made-up event with every field that ses-mail has agreed to send.
@@ -53,24 +50,5 @@ func TestDeliveryWithoutPolicyOrCanary(t *testing.T) {
 	got := decode(t, `{"dmarcPolicy": null, "canaryId": null}`)
 	if got.DMARCPolicy != "" || got.CanaryID != "" {
 		t.Errorf("got %+v, want both empty", got)
-	}
-}
-
-// Until receive can store an email, every message has to fail, so that none is lost.
-func TestReceivedAlwaysFails(t *testing.T) {
-	h, err := New(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	delivery := decode(t, agreed)
-	err = h.Received(t.Context(), queue.Message[Delivery]{ID: "m1", Try: 1, Body: delivery})
-	if err == nil {
-		t.Fatal("the message counts as done, so it would be lost")
-	}
-	// rdk writes the error to the log, which must not hold an address.
-	for _, recipient := range delivery.Recipients {
-		if strings.Contains(err.Error(), recipient) {
-			t.Error("the error names a recipient")
-		}
 	}
 }

@@ -15,11 +15,14 @@ import (
 type Calls interface {
 	// Received handles one message of the queue received: Emails that ses-mail received, waiting to be given to core
 	Received(ctx context.Context, m queue.Message[userhandler.Delivery]) error
+	// Unrouted handles one message of the queue unrouted: Emails to addresses that nobody owns, waiting to be looked up again
+	Unrouted(ctx context.Context, m queue.Message[userhandler.Delivery]) error
 }
 
 // New is for the generated main, which calls it once.
 func New(calls Calls) (*queue.Dispatcher, error) {
 	return queue.New(map[string]queue.Route{
 		"received": queue.To(calls.Received),
+		"unrouted": queue.To(calls.Unrouted),
 	}, queue.OwnWait())
 }

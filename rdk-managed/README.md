@@ -121,6 +121,15 @@ nothing is deployed yet, run `rdk apply --allow-renames`.
   - received/arn: `/published/test/jmail-email/received/arn`
   - received/url: `/published/test/jmail-email/received/url`
 
+### core
+
+Another project makes these, under the names that this project's naming policy gives them.
+
+- test
+  - path of all that jmail-core publishes: `/published/test/jmail-core/`
+  - api/arn: `/published/test/jmail-core/api/arn`
+  - api/url: `/published/test/jmail-core/api/url`
+
 ### rdk
 
 - test
@@ -151,6 +160,19 @@ nothing is deployed yet, run `rdk apply --allow-renames`.
   - alarm for set-aside messages: `jmail-email-test-received-set-aside`
   - alarm for messages that wait: `jmail-email-test-received-waiting`
 
+### smoke
+
+- test
+  - role: `jmail-email-test-smoke`
+
+### unrouted
+
+- test
+  - queue: `jmail-email-test-unrouted`
+  - set-aside queue: `jmail-email-test-unrouted-set-aside`
+  - alarm for set-aside messages: `jmail-email-test-unrouted-set-aside`
+  - alarm for messages that wait: `jmail-email-test-unrouted-waiting`
+
 ## Settings from policies
 
 A policy in `rdk/` says what a size, or another name that a definition asks for,
@@ -158,6 +180,7 @@ means in each type of environment, and what holds where a definition says nothin
 value in a definition comes before a default.
 
 - `received`: `retry.waits_seconds` is [10, 20, 30, 60] in every environment (retry `usual`, from `rdk/queues.yaml`, by a default)
+- `unrouted`: `retry.waits_seconds` is [10, 20, 30, 60] in every environment (retry `usual`, from `rdk/queues.yaml`, by a default)
 
 ## Alarms
 
@@ -196,6 +219,8 @@ When each goes off:
 - `receive`: `alarm.errors` is 1 in every environment (rdk's default)
 - `received`: `alarm.set_aside` is 1 in every environment (rdk's default)
 - `received`: `alarm.oldest_minutes` is 15 in every environment (rdk's default)
+- `unrouted`: `alarm.set_aside` is 1 in every environment (rdk's default)
+- `unrouted`: `alarm.oldest_minutes` is 15 in every environment (rdk's default)
 
 ## Bootstrap
 
@@ -304,6 +329,47 @@ included, can approve.
 The run says what went wrong, and in which definition. What was already made stays, and
 production is not started if an earlier environment failed. Correct it in a new pull
 request, and merge that: the deployment carries on from there.
+
+## Tests of a deployment
+
+After the pipeline has deployed an environment, it runs these tests against it, with
+`go test`. If they fail in development or stage, production is not deployed. In production
+they undo nothing, and the run is marked as failed:
+
+- `deploy-tests/smoke/`, of the definition `smoke`
+
+Their files are yours. `rdk apply` writes one for each call that the definition names,
+`<api>_<call>_call_test.go`, and never changes it again:
+
+- **Another call** gets a file of its own, unless you have tests with the same names already.
+- **A call that you no longer name** leaves its file, which then does not compile. `rdk apply`
+  says which one to delete.
+- **For no tests of a call**, leave only the `package` line in its file. A file that is gone
+  is written again.
+
+For an API of another project there is one more, `<api>_document_test.go`. It compares the
+API's OpenAPI document, in that environment, with the copy in `rdk-fetched/`. It fails if a
+call that the definition names has changed or gone, and writes any other change in the log.
+
+The test of a call that can change something is skipped until you say what it sends. To keep
+a test out of production, ask `deploytest.EnvironmentType(t)`. The rest of the time, such as in
+the code checks, they are all skipped, as there is nothing to test.
+
+The tests' role can make the calls that the definition names, and no others. Only a job of
+this repository, on `main`, in the GitHub environment `rdk-tests-<environment>`, can use it.
+GitHub makes that environment by itself. It needs no reviewers: with some, the tests wait for
+them. The job fails if an address is missing, or if a definition has no tests, or, outside
+production, if all of them were skipped. **Re-run failed jobs** on GitHub runs the tests
+again without another deployment, and then goes on to production.
+
+To run them yourself, against what is deployed now:
+
+```sh
+rdk-managed/pipeline/deploy-tests.sh <environment>
+```
+
+This needs Go, `jq` and the AWS CLI, and uses your own AWS login, which must be for the
+environment's account, be able to read Terraform's state, and be allowed the calls.
 
 ## Code checks
 
@@ -591,6 +657,22 @@ When it is done, go back to where you were:
 cd -
 ```
 
+## APIs of other projects
+
+Each deployment reads where the API is from the other project's environment with the same name, in SSM
+Parameter Store. If that is not there, the plan stops, with the names that it looked for. `rdk fetch`
+gets the API's OpenAPI document, and `rdk-fetched/` has the copy that this project was checked with.
+The pipeline's check of a pull request fails if a call that a connection here names has changed since.
+
+### core API
+
+- Description: Core's API, which knows who owns an address and keeps the messages
+- Project: `jmail-core`
+- Address: `api`
+- OpenAPI document: `https://github.com/jarrod-lowe/jmail-core/blob/main/rdk-managed/openapi/core.json`
+- Copy: `rdk-fetched/core/openapi.json`
+- Connected from: `receive`, `smoke`
+
 ## Addresses for other projects
 
 Each environment publishes these in SSM Parameter Store, as plain text. Every project of
@@ -636,6 +718,13 @@ the function may not get them any more. Put the definition back, and deploy.
 - Method: `Received, for a Delivery`
 - Connected from: nothing
 
+### unrouted Queue
+
+- Description: Emails to addresses that nobody owns, waiting to be looked up again
+- Function: `receive`
+- Method: `Unrouted, for a Delivery`
+- Connected from: `receive`
+
 ## Connections
 
 ### addresses (published-addresses)
@@ -645,9 +734,44 @@ Publishes for other projects:
 - `received/arn`, from received (queue)
 - `received/url`, from received (queue)
 
+### core (external-api)
+
+Connected from:
+
+- receive (lambda)
+  - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+- smoke (deploy-tests)
+  - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+
+### receive (lambda)
+
+Connects to:
+
+- core (external-api)
+  - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+  - Receives: `CORE_URL`
+- unrouted (queue)
+  - Settings: `profile: send`
+  - Receives: `UNROUTED_QUEUE_URL`
+
 ### received (queue)
 
 Published for other projects:
 
 - `received/arn`, by addresses
 - `received/url`, by addresses
+
+### smoke (deploy-tests)
+
+Connects to:
+
+- core (external-api)
+  - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+  - Receives: `RDK_API_CORE_URL`
+
+### unrouted (queue)
+
+Connected from:
+
+- receive (lambda)
+  - Settings: `profile: send`

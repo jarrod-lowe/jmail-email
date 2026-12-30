@@ -1,0 +1,7 @@
+kind: queue
+name: unrouted
+description: Emails to addresses that nobody owns, waiting to be looked up again
+# The same function looks them up on each try, in case somebody has claimed the address by then. After the last try, a
+# message is set aside with an alarm, and can be tried again by hand.
+function: receive
+message: { type: Delivery }

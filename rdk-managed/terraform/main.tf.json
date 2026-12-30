@@ -24,6 +24,16 @@
     }
   },
   "module": {
+    "core": {
+      "address": "api",
+      "names": {
+        "api/arn": "${var.names[\"core\"][\"api/arn\"]}",
+        "api/url": "${var.names[\"core\"][\"api/url\"]}"
+      },
+      "path": "${var.names[\"core\"][\"path\"]}",
+      "project": "jmail-core",
+      "source": "./modules/external-api"
+    },
     "rdk_published_addresses": {
       "parameters": {
         "received/arn": {
@@ -42,7 +52,12 @@
     "receive": {
       "alarm_topic": "${var.deployment.alarm_topic}",
       "callers": {
-        "received": "${module.received.for_function}"
+        "received": "${module.received.for_function}",
+        "unrouted": "${module.unrouted.for_function}"
+      },
+      "connection_values": {
+        "CORE_URL": "${module.core.url}",
+        "UNROUTED_QUEUE_URL": "${module.unrouted.url}"
       },
       "description": "Gives each email that ses-mail received to core",
       "environment": "${var.environment}",
@@ -50,11 +65,31 @@
       "log_group_name": "${replace(replace(var.names[\"receive\"][\"log_group_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "memory_mb": 128,
       "name": "${replace(replace(var.names[\"receive\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "policy_statements": [
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Allow",
+          "resources": [
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/addresses:resolve"
+          ]
+        },
+        {
+          "actions": [
+            "sqs:SendMessage"
+          ],
+          "effect": "Allow",
+          "resources": [
+            "${module.unrouted.arn}"
+          ]
+        }
+      ],
       "role_boundary_name": "${var.roles.boundary}",
       "role_name": "${replace(replace(var.names[\"receive\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "role_path": "${var.roles.path}",
       "source": "./modules/lambda",
-      "timeout_seconds": 10,
+      "timeout_seconds": 30,
       "zip_path": "${path.module}/../../.rdk/build/receive.zip"
     },
     "received": {
@@ -82,6 +117,56 @@
       "set_aside_name": "${replace(replace(var.names[\"received\"][\"set_aside_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "source": "./modules/queue",
       "waiting_alarm_name": "${replace(replace(var.names[\"received\"][\"waiting_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}"
+    },
+    "smoke": {
+      "environment": "${var.environment.name}",
+      "policy_statements": [
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Allow",
+          "resources": [
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/addresses:resolve"
+          ]
+        }
+      ],
+      "repository": "${var.deployment.repository}",
+      "role_boundary_name": "${var.roles.boundary}",
+      "role_name": "${replace(replace(var.names[\"smoke\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "role_path": "${var.roles.path}",
+      "source": "./modules/deploy-tests",
+      "values": {
+        "RDK_API_CORE_URL": "${module.core.url}"
+      }
+    },
+    "unrouted": {
+      "alarm_topic": "${var.deployment.alarm_topic}",
+      "description": "Emails to addresses that nobody owns, waiting to be looked up again",
+      "function_arn": "${module.receive.function_arn}",
+      "function_role_name": "${module.receive.role_name}",
+      "function_timeout_seconds": "${module.receive.timeout_seconds}",
+      "name": "${replace(replace(var.names[\"unrouted\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "retry": {
+        "waits_seconds": [
+          10,
+          20,
+          30,
+          60
+        ]
+      },
+      "set_aside_alarm_name": "${replace(replace(var.names[\"unrouted\"][\"set_aside_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "set_aside_name": "${replace(replace(var.names[\"unrouted\"][\"set_aside_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "source": "./modules/queue",
+      "waiting_alarm_name": "${replace(replace(var.names[\"unrouted\"][\"waiting_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}"
+    }
+  },
+  "output": {
+    "rdk_deploy_tests": {
+      "description": "For rdk's pipeline, which runs these tests after the deployment: for each definition, the role to use and the environment variables.",
+      "value": {
+        "smoke": "${module.smoke.tests}"
+      }
     }
   }
 }
