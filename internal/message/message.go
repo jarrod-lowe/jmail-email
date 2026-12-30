@@ -1,7 +1,5 @@
 // Package message makes an email into the message that core stores. It holds to the limits of core's contract, whatever a
 // stranger wrote: what doesn't fit is cut or left out, and the message says that it is truncated.
-//
-// Text, HTML and attachments aren't in it yet.
 package message
 
 import (
@@ -16,6 +14,7 @@ import (
 	"github.com/jarrod-lowe/jmail-core/contract"
 	"github.com/jarrod-lowe/jmail-core/typekit"
 
+	"github.com/jarrod-lowe/jmail-email/internal/body"
 	"github.com/jarrod-lowe/jmail-email/internal/header"
 	"github.com/jarrod-lowe/jmail-email/internal/verdict"
 )
@@ -26,6 +25,7 @@ const Kind = "email"
 // The most that the contract takes. The lengths are in characters.
 const (
 	maxTitle        = 1000
+	maxPreview      = 500
 	maxName         = 500
 	maxAddress      = 1000
 	maxParticipants = 1000
@@ -57,7 +57,13 @@ func Read(d Delivery, raw []byte) (Email, error) {
 	if err != nil {
 		return Email{}, errors.New("the raw email can't be read from memory")
 	}
-	body := raw[len(raw)-source.Len()-r.Buffered():]
+	rest := raw[len(raw)-source.Len()-r.Buffered():]
+	var b body.Body
+	if !h.Truncated { // or what follows would be more of the header, and not what the email says
+		if b, err = body.Read(r, h); err != nil {
+			return Email{}, errors.New("the body of the raw email can't be read from memory")
+		}
+	}
 
 	found, err := verdict.Judge(verdict.SES{
 		DMARC: d.Verdicts.DMARC, DMARCPolicy: d.Verdicts.DMARCPolicy, Spam: d.Verdicts.Spam, Virus: d.Verdicts.Virus,
@@ -71,22 +77,29 @@ func Read(d Delivery, raw []byte) (Email, error) {
 	if err != nil {
 		return Email{}, errors.New("the details of the email can't be written as JSON")
 	}
+	content, files, err := t.content(b, contract.Content{
+		Detail: detail, DetailSchema: DetailSchema,
+		Text: contract.Text{Subject: t.text(h.Subject, maxTitle)},
+	})
+	if err != nil {
+		return Email{}, err
+	}
 	m := typekit.Message{
 		Envelope: contract.Envelope{
-			DedupeKey: dedupeKey(h, raw, body, found.Suspect), DeliveryID: d.ID,
+			DedupeKey: dedupeKey(h, raw, rest, found.Suspect), DeliveryID: d.ID,
 			Direction: contract.DirectionIn, SortAt: d.ReceivedAt.UTC(),
 			SenderVerified: found.SenderVerified,
 			Title:          t.text(h.Subject, maxTitle),
+			Preview:        t.text(b.Preview(), maxPreview),
 			Participants:   t.participants(h),
 			Variables:      map[string]any{contract.VariableSuspect: found.Suspect},
 		},
-		Content: contract.Content{
-			Detail: detail, DetailSchema: DetailSchema,
-			Text: contract.Text{Subject: t.text(h.Subject, maxTitle)},
-		},
-		Files: []typekit.File{{ID: "raw", Role: contract.FileRaw, MediaType: "message/rfc822", Data: raw}},
+		Content: content,
+		Files:   append([]typekit.File{{ID: "raw", Role: contract.FileRaw, MediaType: "message/rfc822", Data: raw}}, files...),
 	}
-	m.Envelope.Hints = contract.Hints{Lossy: h.Lossy, Truncated: h.Truncated || t.cut, Canary: first(d.CanaryID, maxCanary)}
+	m.Envelope.Hints = contract.Hints{
+		Lossy: h.Lossy || b.Lossy, Truncated: h.Truncated || b.Truncated || t.cut, Canary: first(d.CanaryID, maxCanary),
+	}
 	return Email{m}, nil
 }
 

@@ -79,7 +79,7 @@ func TestOrdinaryEmail(t *testing.T) {
 	}
 	want := contract.Envelope{
 		DedupeKey: m.Envelope.DedupeKey, DeliveryID: "ses-1", Direction: contract.DirectionIn, SortAt: received,
-		SenderVerified: contract.VerifiedYes, Title: "Lunch",
+		SenderVerified: contract.VerifiedYes, Title: "Lunch", Preview: "Hello",
 		Participants: []contract.Participant{
 			person(contract.RoleFrom, "Renée", "renee@example.com"), person(contract.RoleTo, "", "me@example.org"),
 			person(contract.RoleTo, "Bob", "bob@example.org"), person(contract.RoleCc, "", "carol@example.org"),
@@ -271,9 +271,9 @@ func TestDedupeKeyNeverChanges(t *testing.T) {
 	}
 }
 
-// Core's stand-in takes it, whole.
-func TestCoreTakesIt(t *testing.T) {
-	core := fakecore.New(t)
+// register gives a client for a core that knows emails, and has account1.
+func register(t testing.TB, core *fakecore.Core) *typekit.Client {
+	t.Helper()
 	core.AddAccount("account1")
 	client, err := typekit.New(core.URL, Kind, core.Config())
 	if err != nil {
@@ -286,6 +286,13 @@ func TestCoreTakesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return client
+}
+
+// Core's stand-in takes it, whole.
+func TestCoreTakesIt(t *testing.T) {
+	core := fakecore.New(t)
+	client := register(t, core)
 	if _, err := client.Store(t.Context(), "account1", build(t, delivery(), ordinary)); err != nil {
 		t.Fatal(err)
 	}
@@ -298,6 +305,7 @@ func FuzzRead(f *testing.F) {
 	f.Add([]byte(ordinary))
 	f.Add([]byte("From: \xff <a@b>, =?utf-8?Q?=00=ff?= <\"a b\"@c>\nMessage-ID: x y\nList-Id: <>\nDate: 1 Jan 0001 00:00 +2300\nReply-To: <a@b>\n\nx"))
 	f.Add([]byte("List-Unsubscribe: <HTTP:>, <mailto:\xe9>\nReferences: <\x80> <<>> <a\nSender: \n\n"))
+	f.Add([]byte(withFiles))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		build(t, delivery(), string(raw))
 	})
