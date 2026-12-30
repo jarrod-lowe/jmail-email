@@ -50,7 +50,9 @@ type look struct {
 	invisible bool
 	size      float64
 	indent    float64 // passed down, but it moves only text in a block
-	moved     float64 // how far the block that the text is in moves it
+	moved     float64 // how far the block that the text is in moves its first line
+	block     bool
+	ends      bool // the element ends the line that it is in
 	colour    ink
 	under     ink // the background
 }
@@ -86,13 +88,13 @@ type hider struct {
 	style map[string]string // of the element being looked at
 }
 
-func (h *hider) children(n *html.Node, l look) {
-	seen := l.seen()
+// children hides what is in n, which looks like l. It says whether that ended the line that n began in.
+func (h *hider) children(n *html.Node, l look) (ended bool) {
 	for child := n.FirstChild; child != nil; {
 		next := child.NextSibling
 		switch child.Type {
 		case html.TextNode:
-			if !seen && strings.TrimSpace(child.Data) != "" { // a space still keeps words apart
+			if !l.seen() && strings.TrimSpace(child.Data) != "" { // a space still keeps words apart
 				n.RemoveChild(child)
 			}
 		case html.ElementNode:
@@ -104,11 +106,14 @@ func (h *hider) children(n *html.Node, l look) {
 				if child.Data == "math" || child.Data == "mjx-container" {
 					child.Data, child.DataAtom = "span", 0
 				}
-				h.children(child, inner)
+				if h.children(child, inner) && !inner.block || inner.ends {
+					ended, l.moved = true, 0
+				}
 			}
 		}
 		child = next
 	}
+	return ended
 }
 
 // look gives how the text of n looks, in an element that looks like l.
@@ -133,13 +138,20 @@ func (h *hider) look(n *html.Node, l look) look {
 	}
 	clips := strings.Contains(get("overflow"), "hidden") || strings.Contains(get("overflow"), "clip")
 	moves := get("position") != "" && get("position") != "static" && get("position") != "sticky"
-	box, block := h.box(n)
-	l.gone = get("display") == "none" || err == nil && opacity <= faint ||
+	var box bool
+	box, l.block = h.box(n)
+	display := get("display")
+	l.ends = n.Data == "br" || l.block && !strings.HasPrefix(display, "inline") && display != "table-cell" &&
+		(get("float") == "" || get("float") == "none") && get("position") != "absolute" && get("position") != "fixed"
+	l.gone = display == "none" || err == nil && opacity <= faint ||
 		box && clips && (isSmall("height") || isSmall("width")) ||
 		moves && slices.ContainsFunc([]string{"left", "right", "top", "bottom"}, isFar)
 
-	if v := get("visibility"); v != "" && !inherits(v) {
-		l.invisible = v != "visible" && v != "initial"
+	switch v := get("visibility"); {
+	case v == "hidden", v == "collapse":
+		l.invisible = true
+	case v == "visible", v == "initial", strings.Contains(v, "var("):
+		l.invisible = false
 	}
 	if v := get("font-size"); v != "" && !inherits(v) {
 		px, ok := length(v, l.size)
@@ -155,7 +167,7 @@ func (h *hider) look(n *html.Node, l look) look {
 	if px, ok := length(get("text-indent"), 16); ok {
 		l.indent = px
 	}
-	if block {
+	if l.block {
 		l.moved = l.indent
 	}
 
