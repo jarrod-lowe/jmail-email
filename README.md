@@ -26,8 +26,9 @@ What SES's own checks say about its sender, spam and viruses comes from
 3. **It stores the email in core for each account that owns an address,** as [`internal/message`](internal/message/message.go)
    makes it: the subject, a preview, the people in it, whether SES trusts it, its text and safe HTML, and as files the raw
    email, its attachments and its pictures. What only emails have is in `detail`, as [its
-   schema](internal/message/schemas/email-1.json) says. **An email that can't be parsed is stored too,** with whatever
-   could be read.
+   schema](internal/message/schemas/email-1.json) says. [`threading.go`](internal/message/threading.go) makes the keys that
+   core finds its thread by, from the IDs of the emails that it follows and from its subject. **An email that can't be parsed
+   is stored too,** with whatever could be read.
 4. **If nobody owns some of the addresses,** the email goes to a second queue, `unrouted`, for those alone. `receive` looks
    them up again there on each try, in case somebody has claimed one since, and stores the email for them.
 
