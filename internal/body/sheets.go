@@ -363,7 +363,12 @@ func readSelector(tokens []css.Token) (s selector, ok bool) {
 		case data == ">" || data == "+" || data == "~":
 			end()
 			pseudo, child = false, data == ">"
-			s.sure = s.sure && data == ">"
+			if last := len(s.path) - 1; data != ">" {
+				s.sure = false
+				if last >= 0 { // leave out the one that is beside the next, as only those above it are looked for
+					s.path, s.child, child = s.path[:last], s.child[:last], s.child[last]
+				}
+			}
 		case t.TokenType == css.ColonToken:
 			pseudo = true
 			if len(c) == 0 && i+1 < len(tokens) && strings.EqualFold(string(tokens[i+1].Data), "root") {
