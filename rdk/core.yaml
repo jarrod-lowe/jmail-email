@@ -1,0 +1,6 @@
+kind: external-api
+name: core
+description: Core's API, which knows who owns an address and keeps the messages
+project: jmail-core
+address: api
+openapi: https://github.com/jarrod-lowe/jmail-core/blob/main/rdk-managed/openapi/core.json

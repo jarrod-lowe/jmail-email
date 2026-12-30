@@ -1,0 +1,5 @@
+kind: deploy-tests
+name: smoke
+description: Checks that this project may call core after each deployment, and only as the type email
+connections:
+  core: [{ calls: [resolveAddresses], where: { type: email } }]

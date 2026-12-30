@@ -14,6 +14,15 @@ What SES's own checks say about its sender, spam and viruses comes from
 [`internal/verdict`](internal/verdict/verdict.go), which nothing uses yet.
 
 `ses-mail` puts each email it receives, as a few fields and no content, on the queue `received`. The function
-[`receive`](handlers/receive/received_queue.go) handles them. **It isn't built yet, so it always fails:** a message
-is tried five times, and is then set aside in a second queue. An alarm
-then goes to Pushover, and so it does if a message waits 15 minutes or the function crashes.
+[`receive`](handlers/receive/received_queue.go) asks core who owns each address that the email was sent to: the address
+itself, then without its `+tag`, then everything at its domain.
+
+- **If nobody owns any of them,** the email goes to a second queue, `unrouted`. `receive` looks it up again there on each
+  try, in case somebody has claimed the address since.
+- **If somebody does, it fails, as storing an email isn't built yet.** That is step 3.18 of the plan.
+
+A message that fails is tried five times in all, and is then set aside in a queue of its own. An alarm then goes to
+Pushover, and so it does if a message waits 15 minutes or the function crashes.
+
+After each deployment, [tests](deploy-tests/smoke/) check that this project may call core as the type `email`, and as no
+other.
