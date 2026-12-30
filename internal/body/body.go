@@ -92,7 +92,7 @@ func read(r io.Reader, h header.Header, maxBytes, maxText, maxHTML int) (Body, e
 		return Body{Truncated: true}, l.err
 	}
 
-	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline, cut: l.passed, seen: map[*enmime.Part]bool{}, pictures: pictures(root)}
+	w := walker{left: maxText, leftHTML: maxHTML, leftCost: maxCost, deadline: deadline, cut: l.passed, seen: map[*enmime.Part]bool{}, pictures: pictures(root)}
 	w.setKind(h)
 	v := w.part(root, false)
 	if v.short == "" {
@@ -159,6 +159,7 @@ func allocated() uint64 {
 type walker struct {
 	left             int // of MaxText
 	leftHTML         int // of MaxHTML
+	leftCost         int // of maxCost
 	deadline         time.Time
 	pictures         map[string][]*enmime.Part // by content ID
 	fileID           func(cid string) string   // the file that has a picture of the page, or empty
@@ -218,8 +219,8 @@ func (w *walker) part(p *enmime.Part, inDigest bool) shown {
 	case kind == "text/html":
 		w.seen[p], w.fileID = true, near(p, w.pictures)
 		page := w.decode(p.Content, params["charset"], true)
-		text, short := w.html(page)
-		return shown{text: text, short: short, html: w.safe(page, text), isHTML: text != ""}
+		text, short, styles := w.html(page)
+		return shown{text: text, short: short, html: w.safe(page, text, styles), isHTML: text != ""}
 	case kind == "text/plain", !strings.Contains(kind, "/") && !inDigest: // a digest has messages
 		w.seen[p] = true
 		return w.plain(p, params["charset"])

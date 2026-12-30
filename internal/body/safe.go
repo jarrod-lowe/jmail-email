@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -25,7 +26,9 @@ const elements = `a abbr address article aside b bdi bdo big blockquote body br 
 
 // policy picks the elements and attributes. All else goes, and data-file and data-remote-src with it, which only
 // picture may set. bluemonday never looks at styles, as a short, hostile one keeps it busy for a minute.
-var policy = func() *bluemonday.Policy {
+var policy, policyWithNames = newPolicy(), newPolicy().AllowAttrs("class", "id").Globally()
+
+func newPolicy() *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
 	p.AllowElements(strings.Fields(elements)...)
 	p.AllowNoAttrs().OnElements(strings.Fields(elements)...)
@@ -49,7 +52,7 @@ var policy = func() *bluemonday.Policy {
 	p.AllowAttrs("href").Matching(regexp.MustCompile(`(?i)^\s*(https?:|mailto:|//)`)).OnElements("a")
 	p.AllowAttrs("src").Matching(regexp.MustCompile(`(?i)^\s*(https?:|cid:|data:image/|//)`)).OnElements("img")
 	return p
-}()
+}
 
 const colour = `^#?[0-9a-zA-Z]{1,30}$`
 
@@ -61,17 +64,34 @@ var (
 )
 
 // safe gives what is safe to show of a page: nothing in it runs, loads anything or reaches out of its box. It is
-// empty if the page shows neither text nor pictures, or passes a limit.
+// empty if the page shows neither text nor pictures, or passes a limit. The sheet is from scopedSheet. If the page
+// is too long with it, or too slow, it is left out, and so are the classes and IDs that only it needs.
+func (w *walker) safe(page, text string, s sheet) string {
+	if s.css != "" && !w.truncated {
+		left, leftCost := w.leftHTML, w.leftCost
+		if out := w.write(page, text, s); !w.truncated {
+			return out
+		}
+		w.leftHTML, w.leftCost, w.truncated = left, leftCost, false
+	}
+	return w.write(page, text, sheet{})
+}
+
+// write does what safe says.
 //
 // The tree comes after the policy, as only what is written from a tree has its tags in balance.
-func (w *walker) safe(page, text string) string {
+func (w *walker) write(page, text string, s sheet) string {
 	if w.truncated { // no HTML will be given
 		return ""
 	}
 	left := w.leftHTML
 	clean := capped{left: &left}
 	r := limit(strings.NewReader(page), len(page), w.deadline)
-	err := policy.SanitizeReaderToWriter(r, &clean)
+	keep := policy
+	if s.css != "" {
+		keep = policyWithNames
+	}
+	err := keep.SanitizeReaderToWriter(r, &clean)
 	if err != nil || r.passed {
 		w.truncated = true
 		return ""
@@ -95,7 +115,24 @@ func (w *walker) safe(page, text string) string {
 	for n := range body.Descendants() {
 		w.edit(n)
 	}
-	return w.box("overflow:auto", body)
+	if s.css == "" {
+		return w.box("overflow:auto", body)
+	}
+	if w.leftCost -= s.cost(body, 1, 0); w.leftCost < 0 {
+		w.truncated = true
+		return ""
+	}
+	class := strings.TrimSpace(mailBody + " " + attribute(body, "class"))
+	body.Attr = slices.DeleteFunc(body.Attr, func(a html.Attribute) bool { return a.Key == "class" })
+	body.Attr = append(body.Attr, html.Attribute{Key: "class", Val: class})
+	// The parent of the style element is all that the sheet reaches. The box is outside it, so no rule can open it.
+	inner := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+	style := &html.Node{Type: html.ElementNode, Data: "style", DataAtom: atom.Style,
+		Attr: []html.Attribute{{Key: "style", Val: "display:none!important"}}} // or "*{display:block}" would show it as text
+	style.AppendChild(&html.Node{Type: html.TextNode, Data: s.css})
+	inner.AppendChild(style)
+	inner.AppendChild(body)
+	return w.box("overflow:auto", inner)
 }
 
 // box writes n in a div. As that scrolls, nothing in it shows outside it, however big it is or where it floats.
@@ -117,7 +154,7 @@ func bodyToDiv(body *html.Node) {
 	body.Attr = nil
 	var colours, style string
 	for _, a := range attrs {
-		if hexColour.MatchString(a.Val) {
+		if (a.Key == "bgcolor" || a.Key == "text") && hexColour.MatchString(a.Val) {
 			a.Val = "#" + a.Val
 		}
 		switch a.Key {
@@ -136,7 +173,7 @@ func bodyToDiv(body *html.Node) {
 	}
 }
 
-// edit makes the styles and addresses of an element safe.
+// edit makes the styles, names and addresses of an element safe. It has a class or an ID only if there is a sheet.
 func (w *walker) edit(n *html.Node) {
 	attrs := n.Attr
 	n.Attr = nil
@@ -148,6 +185,15 @@ func (w *walker) edit(n *html.Node) {
 			if a.Val = safeStyle(a.Val); a.Val == "" {
 				continue
 			}
+		case "class":
+			if a.Val = prefixed(a.Val); a.Val == "" {
+				continue
+			}
+		case "id":
+			if !isName(a.Val, "_-") {
+				continue
+			}
+			a.Val = namePrefix + a.Val
 		case "href":
 			if a.Val = address(a.Val); a.Val == "" {
 				continue

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/net/html"
 
 	"github.com/jarrod-lowe/jmail-email/internal/header"
@@ -22,16 +23,22 @@ const (
 )
 
 func newWalker() *walker {
-	return &walker{left: MaxText, leftHTML: MaxHTML, deadline: time.Now().Add(MaxTime), fileID: func(cid string) string {
+	return &walker{left: MaxText, leftHTML: MaxHTML, leftCost: maxCost, deadline: time.Now().Add(MaxTime), fileID: func(cid string) string {
 		return map[string]string{"pic@example.com": "file-1"}[cid]
 	}}
+}
+
+// show makes a page safe, with its style sheets, whatever its text.
+func (w *walker) show(page string) string {
+	_, _, sheet := w.html(page)
+	return w.safe(page, "text", sheet)
 }
 
 // safeHTML gives what is inside the box, if the page shows anything.
 func safeHTML(t testing.TB, page string) string {
 	t.Helper()
 	w := newWalker()
-	out := w.safe(page, "text")
+	out := w.show(page)
 	if w.truncated {
 		t.Fatal("truncated")
 	}
@@ -48,11 +55,17 @@ var (
 	mayCarry = strings.Fields(`align alt bgcolor border cellpadding cellspacing color colspan dir face height hidden lang
 		noshade nowrap open role rowspan size span start title type valign value width`)
 	// CSS takes all that isn't ASCII for a letter.
+	// Only letter-spacing may have a negative number.
 	harmlessStyle = regexp.MustCompile(`(?i)^([a-z-]+:([a-z0-9 #%.,/'"_+\x{80}-\x{10ffff}-]|(rgb|hsl)a?\([^()]*\))+(;|$))+$`)
 	harmfulStyle  = regexp.MustCompile(`(?i)(^|;)(position|top|right|bottom|left|inset.*|z-index|transform|translate|content|background|all|[a-z-]*(image|shadow|filter)):|:(.* )?-\.?\d`)
+	closer        = regexp.MustCompile(`(?i)(^|;)letter-spacing:-([01]?(\.\d+)?|2(\.0+)?)px`)
 	partFile      = regexp.MustCompile(`^p\d+(-\d+)*$`)
 	inlinePicture = regexp.MustCompile(`^data:image/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+=*$`)
 )
+
+func isHarmless(style string) bool {
+	return harmlessStyle.MatchString(style) && !harmfulStyle.MatchString(closer.ReplaceAllString(style, "${1}letter-spacing:0"))
+}
 
 // harmless reads the output again as part of a page, as a browser would, and checks all that is in it.
 func harmless(t testing.TB, out string) {
@@ -73,9 +86,10 @@ func harmless(t testing.TB, out string) {
 		if part.Data != "div" || len(part.Attr) != 1 || !strings.HasPrefix(part.Attr[0].Val, "overflow:auto") {
 			t.Errorf("not in a box: %q", out)
 		}
+		harmlessNames(t, part, harmlessSheet(t, part))
 	}
 	for n := range outer.Descendants() {
-		if n.Type == html.TextNode {
+		if n.Type == html.TextNode || n.Data == "style" { // harmlessSheet has looked at it
 			continue
 		}
 		if n.Type != html.ElementNode || n.Namespace != "" || !slices.Contains(mayHave, n.Data) {
@@ -85,7 +99,9 @@ func harmless(t testing.TB, out string) {
 			ok := slices.Contains(mayCarry, a.Key)
 			switch u, err := url.Parse(a.Val); a.Key {
 			case "style":
-				ok = harmlessStyle.MatchString(a.Val) && !harmfulStyle.MatchString(a.Val)
+				ok = isHarmless(a.Val)
+			case "class", "id": // harmlessNames has looked at them
+				ok = true
 			case "href":
 				ok = n.Data == "a" && err == nil && (u.Scheme == "mailto" || (u.Scheme == "http" || u.Scheme == "https") && u.Host != "") &&
 					slices.Contains(n.Attr, html.Attribute{Key: "rel", Val: "noopener noreferrer"})
@@ -156,7 +172,8 @@ func TestSafeHTML(t *testing.T) {
 			`<p style="background-color:#eee;">x</p><p style="background-color:RED;">x</p><p style="background-color:rgb(1,2,3);">x</p>`},
 		{"a background with no colour", `<p style="background:url(//example.com/a) top">x</p><p style="background:linear-gradient(red, rgb(1,2,3))">x</p><p style="background:rgb(1">x</p>`, `<p>x</p><p>x</p><p>x</p>`},
 		{"the good ones among bad ones", `<p style="color:red;background-image:url(//example.com/a;b);top:0;height:2px">x</p>`, `<p style="color:red;height:2px;">x</p>`},
-		{"negative and huge numbers", `<p style="margin-top:-1px;margin:0 -1px;text-indent:-9999px;letter-spacing:-.1em;width:10001px;height:1e9px;padding:10000px">x</p>`, `<p style="padding:10000px;">x</p>`},
+		{"negative and huge numbers", `<p style="margin-top:-1px;margin:0 -1px;text-indent:-9999px;letter-spacing:-.1em;letter-spacing:-2.1px;letter-spacing:-1;width:10001px;height:1e9px;padding:10000px">x</p>`, `<p style="padding:10000px;">x</p>`},
+		{"closer letters", `<p style="letter-spacing:-0.5px;letter-spacing:-2PX">x</p>`, `<p style="letter-spacing:-0.5px;letter-spacing:-2PX;">x</p>`},
 		{"sums and variables", `<p style="width:calc(0px - 9px);color:var(--x);--x:red;height:attr(x)">x</p>`, `<p>x</p>`},
 		{"escapes", `<p style="p\6fsition:fixed;color:\72 ed;background:u\72l(//example.com/a)">x</p>`, `<p>x</p>`},
 		{"quotes", `<p style="font:1px 'a;color:red">x</p><p style="font-family:'a:b';color:red">x</p>`, `<p>x</p><p style="color:red;">x</p>`},
@@ -184,11 +201,12 @@ func TestBodyElement(t *testing.T) {
 		{"colours with no #", `<body bgcolor="ffffff">x`, `<div style="background-color:#ffffff;">x`},
 		{"style", `<body style="margin:0;background:#eee;color:#111;position:fixed" bgcolor=red>x`, `<div style="background-color:red;margin:0;background-color:#eee;color:#111;">x`},
 		{"on the way", `<p>a</p><body bgcolor=red><p>b</p>`, `<div style="background-color:red;"><p>a</p><p>b</p>`},
+		{"what only looks like a colour", `<body title=facade>x`, `<div title="facade">x`},
 		{"more than a colour", `<body bgcolor="red;position:fixed" text="url(x)">x`, `<div>x`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := newWalker().safe(tt.page, "x")
+			got := newWalker().show(tt.page)
 			harmless(t, got)
 			if want := `<div style="overflow:auto">` + tt.want + boxEnd; got != want {
 				t.Errorf("got  %s\nwant %s", got, want)
@@ -241,9 +259,12 @@ var attacks = []string{
 	`<p>hello <a href="http://example.com/?x=`, `<p>hello</p><!-- <p>rest`, `<math xlink:href="javascript:x()"><maction xlink:href="javascript:x()">x</maction></math>`,
 }
 
+const kept = `<style>*,p,.a,#b{color:red}</style>` // a sheet that stays
+
 func TestAttacks(t *testing.T) {
 	for _, attack := range attacks {
-		for _, page := range []string{attack, "<table><tr><td>" + attack, "<p><b><a>" + attack} {
+		for _, page := range []string{attack, "<table><tr><td>" + attack, "<p><b><a>" + attack, kept + attack,
+			"<style>.a{color:red}" + attack + "</style>", kept + "<table><tr><td>" + attack} {
 			if out := safeHTML(t, page); strings.Contains(out, "example.com") && strings.Contains(attack, "style") {
 				t.Errorf("an address was left in %q", out)
 			}
@@ -323,7 +344,7 @@ func TestSafeLimits(t *testing.T) {
 
 	w := newWalker()
 	w.deadline = time.Now()
-	if out := w.safe(start, "hi"); out != "" || !w.truncated {
+	if out := w.safe(start, "hi", sheet{}); out != "" || !w.truncated {
 		t.Errorf("too late, but got %q", out)
 	}
 }
@@ -353,10 +374,36 @@ func TestSafeCost(t *testing.T) {
 		"a big picture":      `<img src="data:image/png;base64,` + fill("aaaa") + `">`,
 		"a long address":     `<a href="//example.com/` + fill("%41") + `">x`,
 		"amps":               fill("&"),
+
+		// Style sheets.
+		"a big sheet":          "<style>" + many("", ".a%d>p{color:red}", "</style>x"),
+		"braces":               "<style>" + fill("{") + "</style>x",
+		"rules in rules":       "<style>" + fill("a{") + "</style>x",
+		"@media in one other":  "<style>" + fill("@media all{") + "a{color:red}</style>x",
+		"many @media":          "<style>" + fill("@media all{a{color:red}}") + "</style>x",
+		"round brackets":       "<style>p" + fill("(") + "{color:red}</style>x",
+		"functions":            "<style>p" + fill(":not(") + "{color:red}</style>x",
+		"closing brackets":     "<style>" + fill("p{)}") + fill(")") + "</style>x",
+		"a list of selectors":  "<style>" + fill("a,") + "a{color:red}</style>x",
+		"a long selector":      "<style>" + fill("a ") + "{color:red}</style>x",
+		"a long name":          "<style>." + fill("a") + "{color:red}</style><p class=" + fill("a") + ">x",
+		"a long declaration":   "<style>p{color:" + fill("red ") + "}</style>x",
+		"selectors that grow":  "<style>" + many("", "div div div div,.a%d", "{color:red}</style>x"),
+		"comments in a sheet":  "<style>" + fill("/**/") + "p{color:red}</style>x",
+		"quotes in a sheet":    "<style>p{color:red}" + fill(`"'`) + "</style>x",
+		"media of a sheet":     `<style media="` + fill("(") + `">p{color:red}</style>x`,
+		"many sheets":          fill("<style>p{color:red}</style>") + "x",
+		"empty sheets, deep":   strings.Repeat("<div>", 400) + fill("<style> </style>") + "x",
+		"many classes":         kept + `<p class="` + many("", "a%d ", `">x`),
+		"classes in one other": kept + "<table>" + strings.Repeat("<b class='a b c'>", 400) + "</table>" + strings.Repeat("<p>x</p>", 100),
 	} {
 		t.Run(name, func(t *testing.T) {
-			w, before, start := newWalker(), allocated(), time.Now()
-			out := w.safe(page, "x")
+			doc, err := goquery.NewDocumentFromReader(strings.NewReader(page))
+			w, before, start, styles := newWalker(), allocated(), time.Now(), sheet{}
+			if err == nil { // fonts are too many elements in one another
+				styles = scopedSheet(doc) // hide, which comes next, has its own limits
+			}
+			out := w.safe(page, "x", styles)
 			used, took := allocated()-before, time.Since(start)
 			t.Logf("%d bytes, %d MB in %v", len(out), used>>20, took)
 			harmless(t, out)

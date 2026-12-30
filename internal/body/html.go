@@ -15,24 +15,25 @@ const (
 		`footer, form, header, li, main, nav, section, summary, tr`
 )
 
-// html gives the text that a page shows, and the same without quotes and signatures.
-func (w *walker) html(page string) (text, short string) {
+// html gives the text that a page shows, the same without quotes and signatures, and its style sheet for safe.
+func (w *walker) html(page string) (text, short string, styles sheet) {
 	r := limit(strings.NewReader(page), len(page), w.deadline)
 	doc, err := goquery.NewDocumentFromReader(r)
 	w.truncated = w.truncated || r.passed || err != nil
 	if err != nil { // more elements in one another than the parser allows
-		return "", ""
+		return "", "", sheet{}
 	}
 	marks := w.marks(doc.Get(0)) // while the elements have their attributes
+	styles = scopedSheet(doc)    // hide removes them
 	hide(doc)
 	around(doc.Find(paragraphs), "p")
 	around(doc.Find(lines), "div")
 	text = tidy(render.InnerText(doc.Get(0)))
 	if len(marks) == 0 {
-		return text, w.shorten(text, true)
+		return text, w.shorten(text, true), styles
 	}
 	apply(marks)
-	return text, w.shorten(tidy(render.InnerText(doc.Get(0))), true)
+	return text, w.shorten(tidy(render.InnerText(doc.Get(0))), true), styles
 }
 
 // around puts an empty element on both sides of each block.

@@ -22,6 +22,7 @@ func FuzzRead(f *testing.F) {
 		multi("mixed", "Content-Type: message/rfc822\n\nSubject: a/b\n\nhi", part("", "Content-Disposition: attachment; filename*0*=utf-8''%C4%81; filename*1=\"b.pdf\"\n", pdf)),
 		"Subject: Re: x\n\na\n\nOn 3/03/2025 10:12, B wrote:\n> c\n\n-- \nd\n\nFrom: b\nSent: 3 March\nSubject: x\n\ne",
 		asHTML + "<style>@media screen{.a > p:hover,#b *{color:#fff!important;font:0/0 a}}</style><div class=a>x<blockquote type=cite>y</blockquote><div id=divRplyFwdMsg>z",
+		multi("mixed", asHTML+"<style>"+everySheet+"</style><p class=a>x", asHTML+"<style media=print>p{color:red}</style><p id=b>y"),
 		asHTML + "<div class=gmail_quote>---------- Forwarded message ---------<br>x<b class=gmail_signature>y",
 	} {
 		f.Add([]byte(email))
@@ -52,9 +53,13 @@ func FuzzRead(f *testing.F) {
 func FuzzSafeHTML(f *testing.F) {
 	for _, attack := range attacks {
 		f.Add(attack)
+		f.Add(kept + attack)
+	}
+	for _, sheet := range append(sheetAttacks, everySheet) {
+		f.Add(`<style media="screen">` + sheet + `</style><body class=a><p id=b class="c d">x`)
 	}
 	f.Add(`<body bgcolor=red text=ffffff style="font:1em/2 'a b',c;background:rgb(1 2 3/50%)"><img src="cid:pic@example.com"><img src=` + pixel + `>`)
 	f.Fuzz(func(t *testing.T, page string) {
-		harmless(t, newWalker().safe(strings.ToValidUTF8(page, "?"), "x")) // as decode gives it
+		harmless(t, newWalker().show(strings.ToValidUTF8(page, "?"))) // as decode gives it
 	})
 }
