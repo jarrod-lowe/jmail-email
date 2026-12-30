@@ -275,12 +275,14 @@ func TestFileLimits(t *testing.T) {
 			t.Errorf("%d files: got %d, Truncated %v", n, len(b.Files), b.Truncated)
 		}
 	}
-	// This one is a file only because the HTML shows it, and without the HTML there are no longer too many.
-	odd := multi("alternative", append([]string{asHTML + "<img src=cid:pic>hi", part("text/x", "Content-ID: <pic>\n", png)},
-		strings.Split(strings.TrimSuffix(strings.Repeat(part("application/pdf", "", pdf)+"\x00", MaxFiles), "\x00"), "\x00")...)...)
-	b = parse(t, odd)
-	if describe(t, b); !b.Truncated || len(b.Files) != MaxFiles {
-		t.Errorf("one shown and %d others: got %d, Truncated %v", MaxFiles, len(b.Files), b.Truncated)
+	// These pictures are files only because the HTML shows them, and without the HTML there are no longer too many.
+	odd := []string{asHTML + "<img src=cid:a><img src=cid:b>hi", part("text/x", "Content-ID: <a>\n", png), part("text/x", "Content-ID: <b>\n", png)}
+	for range MaxFiles - 1 {
+		odd = append(odd, part("application/pdf", "", pdf))
+	}
+	b = parse(t, multi("alternative", odd...))
+	if describe(t, b); !b.Truncated || len(b.Files) != MaxFiles-1 {
+		t.Errorf("two shown and %d others: got %d, Truncated %v", MaxFiles-1, len(b.Files), b.Truncated)
 	}
 	if b := parse(t, many(MaxParts)); len(b.Files) != 0 || !b.Truncated {
 		t.Errorf("with a part too many, got %d files", len(b.Files))

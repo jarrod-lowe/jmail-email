@@ -47,7 +47,8 @@ var (
 		tt u ul var wbr`)
 	mayCarry = strings.Fields(`align alt bgcolor border cellpadding cellspacing color colspan dir face height hidden lang
 		noshade nowrap open role rowspan size span start title type valign value width`)
-	harmlessStyle = regexp.MustCompile(`(?i)^([a-z-]+:([\pL\pN #%.,/'"_+-]|(rgb|hsl)a?\([^()]*\))+(;|$))+$`)
+	// CSS takes all that isn't ASCII for a letter.
+	harmlessStyle = regexp.MustCompile(`(?i)^([a-z-]+:([a-z0-9 #%.,/'"_+\x{80}-\x{10ffff}-]|(rgb|hsl)a?\([^()]*\))+(;|$))+$`)
 	harmfulStyle  = regexp.MustCompile(`(?i)(^|;)(position|top|right|bottom|left|inset.*|z-index|transform|translate|content|background|all|[a-z-]*(image|shadow|filter)):|:(.* )?-\.?\d`)
 	partFile      = regexp.MustCompile(`^p\d+(-\d+)*$`)
 	inlinePicture = regexp.MustCompile(`^data:image/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+=*$`)
