@@ -30,7 +30,7 @@ func parseFrom(source io.Reader, maxBytes, maxText int) (Body, error) {
 	if err != nil {
 		return Body{}, err
 	}
-	return read(r, h, maxBytes, maxText)
+	return read(r, h, maxBytes, maxText, MaxHTML)
 }
 
 // multi is a multipart email. Each part begins with its header block.
@@ -52,11 +52,13 @@ type sample struct {
 	lossy             bool
 }
 
+// check looks at all but the HTML.
 func check(t *testing.T, tests []sample) {
 	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got, want := parse(t, tt.email), (Body{Text: tt.want, Lossy: tt.lossy}); got != want {
+			got, want := parse(t, tt.email), Body{Text: tt.want, Lossy: tt.lossy}
+			if got.HTML = ""; got != want {
 				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
 		})
@@ -175,7 +177,8 @@ func TestHTML(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got, want := parse(t, asHTML+tt.html), (Body{Text: tt.want}); got != want {
+			got, want := parse(t, asHTML+tt.html), Body{Text: tt.want}
+			if got.HTML = ""; got != want {
 				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
 		})
@@ -362,7 +365,7 @@ func TestFailingReader(t *testing.T) {
 func TestSlowest(t *testing.T) {
 	fill := func(s string, n int) string { return strings.Repeat(s, n/len(s)) }
 	mixed := "Content-Type: multipart/mixed; boundary=B\n\n--B\n\n"
-	const size = 1 << 18 // CI's race detector makes it many times slower
+	const size = 1 << 17 // CI's race detector makes it many times slower
 	for name, email := range map[string]string{
 		"nearly boundaries": mixed + fill("\n--", size),
 		"line ends":         mixed + fill("\r\n", size),

@@ -21,6 +21,7 @@ func FuzzRead(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, email []byte) {
 		b := parse(t, string(email))
+		harmless(t, b.HTML)
 		if !utf8.ValidString(b.Text) || strings.TrimSpace(b.Text) != b.Text {
 			t.Errorf("bad text %q", b.Text)
 		}
@@ -34,5 +35,15 @@ func FuzzRead(f *testing.F) {
 			strings.TrimSpace(p) != p || (p == "") != (b.Text == "") {
 			t.Errorf("bad preview %q of %q", p, b.Text)
 		}
+	})
+}
+
+func FuzzSafeHTML(f *testing.F) {
+	for _, attack := range attacks {
+		f.Add(attack)
+	}
+	f.Add(`<body bgcolor=red text=ffffff style="font:1em/2 'a b',c;background:rgb(1 2 3/50%)"><img src="cid:pic@example.com"><img src=` + pixel + `>`)
+	f.Fuzz(func(t *testing.T, page string) {
+		harmless(t, newWalker().safe(strings.ToValidUTF8(page, "?"), "x")) // as decode gives it
 	})
 }

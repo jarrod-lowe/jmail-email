@@ -1,4 +1,5 @@
-// Package body reads the text of an email that a stranger sent, as a person would see it.
+// Package body reads the text of an email that a stranger sent, as a person would see it, and makes its HTML safe
+// to show.
 //
 // Bad email is never an error. What can be read is returned, and Lossy or Truncated says that it isn't
 // everything. The work and the memory have limits, whatever is in the email.
@@ -17,6 +18,7 @@ import (
 
 	"github.com/jhillyerd/enmime/v2"
 	"github.com/jhillyerd/enmime/v2/mediatype"
+	"golang.org/x/net/html"
 	htmlcharset "golang.org/x/net/html/charset"
 
 	"github.com/jarrod-lowe/jmail-email/internal/charset"
@@ -31,8 +33,8 @@ const (
 	MaxDepth = 10               // of multiparts in one another
 	MaxTime  = 10 * time.Second // for all of it
 
-	// MaxMemory is the most that the libraries may allocate for the body, and again for each HTML text, on top
-	// of overhead times what they read. Real email takes much less. Without it, a page that leaves many
+	// MaxMemory is the most that the libraries may allocate for the body, and again each time they read an HTML
+	// text, on top of overhead times what they read. Real email takes much less. Without it, a page that leaves many
 	// elements open gets a tree hundreds of times its size, and so do the errors of bad base64.
 	MaxMemory = 64 << 20
 	overhead  = 4
@@ -41,6 +43,7 @@ const (
 // Body is what an email says. Attachments and attached messages aren't in it.
 type Body struct {
 	Text      string // UTF-8 with \n for line ends, and no characters that show nothing
+	HTML      string // safe to show, whatever is in it. Empty if there is none, or if Truncated
 	Lossy     bool   // something couldn't be read, or only by guessing
 	Truncated bool   // a limit was passed, or r failed
 }
@@ -67,10 +70,10 @@ var parser = enmime.NewParser(
 // Read reads the body from r, which is where header.Read left it. The only error is that of a reader that
 // fails, and the text so far comes with it.
 func Read(r io.Reader, h header.Header) (Body, error) {
-	return read(r, h, MaxBytes, MaxText)
+	return read(r, h, MaxBytes, MaxText, MaxHTML)
 }
 
-func read(r io.Reader, h header.Header, maxBytes, maxText int) (Body, error) {
+func read(r io.Reader, h header.Header, maxBytes, maxText, maxHTML int) (Body, error) {
 	deadline := time.Now().Add(MaxTime)
 	l := limit(r, maxBytes, deadline)
 
@@ -86,9 +89,13 @@ func read(r io.Reader, h header.Header, maxBytes, maxText int) (Body, error) {
 		return Body{Truncated: true}, l.err
 	}
 
-	w := walker{left: maxText, deadline: deadline}
-	text, _ := w.part(root, false)
-	return Body{Text: text, Lossy: w.lossy, Truncated: w.truncated || l.passed}, l.err
+	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline}
+	v := w.part(root, false)
+	b := Body{Text: v.text, HTML: v.html, Lossy: w.lossy, Truncated: w.truncated || l.passed}
+	if b.Truncated { // some of a page can mislead
+		b.HTML = ""
+	}
+	return b, l.err
 }
 
 // limited ends quietly when a limit is passed or r fails, as what was read before that is to be kept. It hands
@@ -133,22 +140,42 @@ func allocated() uint64 {
 	return s[0].Value.Uint64()
 }
 
-// walker turns parts into text.
+// walker turns parts into text and safe HTML.
 type walker struct {
 	left             int // of MaxText
+	leftHTML         int // of MaxHTML
 	deadline         time.Time
+	fileID           func(cid string) string // the file that has a picture, or empty. Nil until files are kept
 	lossy, truncated bool
 }
 
-// part gives the text of p, which is empty if it shows nothing, and whether some of it was HTML.
-func (w *walker) part(p *enmime.Part, inDigest bool) (text string, isHTML bool) {
+// shown is what a part shows. A part that shows nothing has neither text nor HTML.
+type shown struct {
+	text   string
+	html   string // empty if the part has no HTML. It may show only a picture, and so have no text
+	isHTML bool   // some of the text was HTML
+}
+
+// or fills in what s lacks. So a page that is only a picture is kept, with the text of the plain version.
+func (s shown) or(other shown) shown {
+	if s.text == "" {
+		s.text, s.isHTML = other.text, other.isHTML
+	}
+	if s.html == "" {
+		s.html = other.html
+	}
+	return s
+}
+
+// part gives what p shows.
+func (w *walker) part(p *enmime.Part, inDigest bool) shown {
 	for _, e := range p.Errors {
 		if e.Name != enmime.ErrorMissingContentType {
 			w.lossy = true
 		}
 	}
 	if strings.EqualFold(p.Disposition, "attachment") {
-		return "", false
+		return shown{}
 	}
 	if p.FirstChild != nil {
 		return w.multipart(p)
@@ -159,20 +186,22 @@ func (w *walker) part(p *enmime.Part, inDigest bool) (text string, isHTML bool) 
 	case strings.HasPrefix(kind, "multipart/"):
 		if p.Boundary != "" && len(p.Content) > 0 { // enmime leaves it whole when it is too deep
 			w.truncated = true
-			return "", false
+			return shown{}
 		}
 		w.lossy = true
-		return tidy(w.decode(p.Content, params["charset"], false)), false
+		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
 	case kind == "text/html":
-		return tidy(w.html(w.decode(p.Content, params["charset"], true))), true
+		page := w.decode(p.Content, params["charset"], true)
+		text := tidy(w.html(page))
+		return shown{text: text, html: w.safe(page, text), isHTML: text != ""}
 	case kind == "text/plain", !strings.Contains(kind, "/") && !inDigest: // a digest has messages
-		return tidy(w.decode(p.Content, params["charset"], false)), false
+		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
 	}
-	return "", false
+	return shown{}
 }
 
 // multipart gives what a mail program would show of the parts in p.
-func (w *walker) multipart(p *enmime.Part) (text string, isHTML bool) {
+func (w *walker) multipart(p *enmime.Part) (best shown) {
 	var parts []*enmime.Part
 	for child := p.FirstChild; child != nil; child = child.NextSibling {
 		parts = append(parts, child)
@@ -180,15 +209,13 @@ func (w *walker) multipart(p *enmime.Part) (text string, isHTML bool) {
 	switch p.ContentType {
 	case "multipart/alternative": // the last is the best, but one with HTML is better
 		for i := len(parts) - 1; i >= 0; i-- {
-			t, h := w.part(parts[i], false)
-			if t != "" && (h || text == "") {
-				text, isHTML = t, h
+			s := w.part(parts[i], false)
+			if s.isHTML {
+				return s
 			}
-			if isHTML {
-				break
-			}
+			best = best.or(s)
 		}
-		return text, isHTML
+		return best
 
 	case "multipart/related": // a page and what it needs
 		_, params, _, _ := mediatype.Parse(p.Header.Get("Content-Type"))
@@ -199,22 +226,36 @@ func (w *walker) multipart(p *enmime.Part) (text string, isHTML bool) {
 				break
 			}
 		}
-		for _, child := range parts {
-			if text, isHTML = w.part(child, false); text != "" {
-				break
-			}
+		for i := 0; i < len(parts) && best.text == ""; i++ {
+			best = best.or(w.part(parts[i], false))
 		}
-		return text, isHTML
+		return best
 	}
 
-	var all []string
+	var all []shown
+	var texts []string
+	hasHTML := false
 	for _, child := range parts {
-		t, h := w.part(child, p.ContentType == "multipart/digest")
-		if t != "" {
-			all, isHTML = append(all, t), isHTML || h
+		s := w.part(child, p.ContentType == "multipart/digest")
+		all = append(all, s)
+		if s.text != "" {
+			texts = append(texts, s.text)
 		}
+		best.isHTML, hasHTML = best.isHTML || s.isHTML, hasHTML || s.html != ""
 	}
-	return strings.Join(all, "\n\n"), isHTML
+	best.text = strings.Join(texts, "\n\n")
+	if !hasHTML {
+		return best
+	}
+	var pages strings.Builder
+	for _, s := range all {
+		if s.html == "" && s.text != "" {
+			s.html = w.box("overflow:auto;white-space:pre-wrap", &html.Node{Type: html.TextNode, Data: s.text})
+		}
+		pages.WriteString(s.html)
+	}
+	best.html = pages.String()
+	return best
 }
 
 // decode decodes the charset of a text, up to what is left of MaxText.
