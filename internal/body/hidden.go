@@ -24,7 +24,7 @@ const (
 
 // styled are the properties that can hide text, once longhand has spelled out the others.
 var styled = strings.Fields(`background-clip background-color background-image bottom color display float font-size height left
-	max-height max-width opacity overflow position right text-indent top visibility width`)
+	max-height max-width min-height min-width opacity overflow position right text-indent top visibility width`)
 
 // ownStyle is where an element's style waits while those of the style sheets are put in its place. No email can
 // have an attribute with a space in its name.
@@ -32,7 +32,8 @@ const ownStyle = "own style"
 
 // hide removes the text of a page that a person wouldn't see. It knows the common ways of hiding, and isn't a
 // browser: text under another element stays, and so does text made invisible by a transform, a clip-path, or a
-// rule in a style sheet that it can't be sure of. Where it can't tell, it keeps the text.
+// rule in a style sheet that it can't be sure of. Where it can't tell, it keeps the text. But text that is hidden
+// unless such a rule shows it goes, or a rule that never applies could bring back anything.
 func hide(doc *goquery.Document) {
 	doc.Find(`noembed, noframes, noscript, script, select, template, textarea, title, annotation, annotation-xml`).Remove()
 	h := hider{style: map[string]string{}}
@@ -118,9 +119,12 @@ func (h *hider) look(n *html.Node, l look) look {
 		px, ok := length(get(name), 16)
 		return ok && math.Abs(px) > far
 	}
-	isSmall := func(name string) bool {
-		px, ok := length(get(name), 16)
-		return ok && px <= tiny
+	isSmall := func(side string) bool {
+		atMost := func(name string) bool {
+			px, ok := length(get(name), 16)
+			return ok && px <= tiny
+		}
+		return (atMost(side) || atMost("max-"+side)) && (get("min-"+side) == "" || atMost("min-"+side))
 	}
 
 	opacity, err := strconv.ParseFloat(strings.TrimSuffix(get("opacity"), "%"), 64)
@@ -131,7 +135,7 @@ func (h *hider) look(n *html.Node, l look) look {
 	moves := get("position") != "" && get("position") != "static" && get("position") != "sticky"
 	box, block := h.box(n)
 	l.gone = get("display") == "none" || err == nil && opacity <= faint ||
-		box && clips && slices.ContainsFunc([]string{"height", "max-height", "width", "max-width"}, isSmall) ||
+		box && clips && (isSmall("height") || isSmall("width")) ||
 		moves && slices.ContainsFunc([]string{"left", "right", "top", "bottom"}, isFar)
 
 	if v := get("visibility"); v != "" && !inherits(v) {

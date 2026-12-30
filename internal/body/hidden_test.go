@@ -185,6 +185,14 @@ func TestHidingPages(t *testing.T) {
 		`<td style="display:block;height:0;overflow:hidden">GOOD`, // the tag is dropped outside a table
 		`<table><td style="display:block;height:0;overflow:hidden">BAD</table>`,
 
+		`<div style="height:0;min-height:20px;overflow:hidden">GOOD</div>`,
+		`<div style="max-width:0;min-width:2em;overflow:hidden">GOOD</div>`,
+		`<div style="height:0;min-height:0;overflow:hidden">BAD</div>`,
+		`<div style="height:0;min-width:20px;overflow:hidden">BAD</div>`,
+
+		// What is hidden stays so if a rule that may not apply would show it, as nobody may ever see it.
+		"<style>.x{display:none} @media (max-width:1px){.x{display:block}}</style><p class=x>BAD</p>",
+
 		// A style element that may not apply is like an @media that may not.
 		`<style media="screen and (min-width:1px)">p{background:black}</style><p style="color:white">GOOD</p>`,
 		`<style media="(max-width:600px)">.x{display:none}</style><p class=x>GOOD</p>`,
