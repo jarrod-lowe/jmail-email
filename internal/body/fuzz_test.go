@@ -20,6 +20,9 @@ func FuzzRead(f *testing.F) {
 		multi("related", asHTML+"<img src=cid:pic>", part("image/png", "Content-ID: <pic>\n", png), part("text/plain", "Content-ID: <pic>\n", gif)),
 		multi("signed", multi("alternative", asPlain+"a", part("text/calendar", "", ics)), part("application/pgp-signature", "", "x")),
 		multi("mixed", "Content-Type: message/rfc822\n\nSubject: a/b\n\nhi", part("", "Content-Disposition: attachment; filename*0*=utf-8''%C4%81; filename*1=\"b.pdf\"\n", pdf)),
+		"Subject: Re: x\n\na\n\nOn 3/03/2025 10:12, B wrote:\n> c\n\n-- \nd\n\nFrom: b\nSent: 3 March\nSubject: x\n\ne",
+		asHTML + "<style>@media screen{.a > p:hover,#b *{color:#fff!important;font:0/0 a}}</style><div class=a>x<blockquote type=cite>y</blockquote><div id=divRplyFwdMsg>z",
+		asHTML + "<div class=gmail_quote>---------- Forwarded message ---------<br>x<b class=gmail_signature>y",
 	} {
 		f.Add([]byte(email))
 	}
@@ -27,6 +30,9 @@ func FuzzRead(f *testing.F) {
 		b := parse(t, string(email))
 		harmless(t, b.HTML)
 		checkFiles(t, b)
+		if !utf8.ValidString(b.Short) || strings.TrimSpace(b.Short) != b.Short || (b.Short == "") != (b.Text == "") || len(b.Short) > len(b.Text) {
+			t.Errorf("bad short text %q of %q", b.Short, b.Text)
+		}
 		if !utf8.ValidString(b.Text) || strings.TrimSpace(b.Text) != b.Text {
 			t.Errorf("bad text %q", b.Text)
 		}
