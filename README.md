@@ -24,11 +24,16 @@ What SES's own checks say about its sender, spam and viruses comes from
 2. **It gets the raw email.** `ses-mail` gives it a [link that works for a few minutes](internal/rawemail/rawemail.go), as
    it may not read `ses-mail`'s storage. An email that `ses-mail` no longer has fails.
 3. **It stores the email in core for each account that owns an address,** as [`internal/message`](internal/message/message.go)
-   makes it: the raw email as a file, the subject, the people in it, and whether SES trusts it. What only emails have is in
-   `detail`, as [its schema](internal/message/schemas/email-1.json) says. **An email that can't be parsed is stored too,**
-   with whatever could be read. The text, HTML and attachments aren't stored yet, beyond being in the raw email.
+   makes it: the subject, a preview, the people in it, whether SES trusts it, its text and safe HTML, and as files the raw
+   email, its attachments and its pictures. What only emails have is in `detail`, as [its
+   schema](internal/message/schemas/email-1.json) says. **An email that can't be parsed is stored too,** with whatever
+   could be read.
 4. **If nobody owns some of the addresses,** the email goes to a second queue, `unrouted`, for those alone. `receive` looks
    them up again there on each try, in case somebody has claimed one since, and stores the email for them.
+
+**A very long email is marked as cut.** Core takes 1 MB for all that it shows. If the texts and the HTML are more than that,
+[`content.go`](internal/message/content.go) puts the HTML in a file, `html`. If the texts alone are still too long, it cuts
+them and puts the whole text in a file, `text`.
 
 **The same email is stored once,** however often it comes. [`dedupe.go`](internal/message/dedupe.go) decides what the same
 email is.
