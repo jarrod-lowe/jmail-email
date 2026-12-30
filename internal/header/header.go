@@ -54,6 +54,14 @@ func Read(r *bufio.Reader) (Header, error) {
 	return read(r, MaxBytes)
 }
 
+// ReadSubject gives only the subject, which takes much less work.
+func ReadSubject(r *bufio.Reader) (string, error) {
+	var b block
+	_, err := b.read(r, MaxBytes)
+	b.endField()
+	return Header{Fields: b.fields}.Text("Subject"), err
+}
+
 func read(r *bufio.Reader, limit int) (Header, error) {
 	var b block
 	truncated, err := b.read(r, limit)

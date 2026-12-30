@@ -16,12 +16,16 @@ func FuzzRead(f *testing.F) {
 		"Content-Type: text/plain; charset=iso-2022-jp\nContent-Transfer-Encoding: quoted-printable\n\n=1B$B$3$s=1B(B =ZZ",
 		"Content-Type: text/html\nContent-Transfer-Encoding: base64\n\nPG1ldGEgY2hhcnNldD13aW5kb3dzLTEyNTE+z/A=",
 		"Content-Type: text/plain; charset=utf-16\n\n\xfe\xff\x00h\x00i",
+		multi("related", asHTML+"<img src=cid:pic>", part("image/png", "Content-ID: <pic>\n", png), part("text/plain", "Content-ID: <pic>\n", gif)),
+		multi("signed", multi("alternative", asPlain+"a", part("text/calendar", "", ics)), part("application/pgp-signature", "", "x")),
+		multi("mixed", "Content-Type: message/rfc822\n\nSubject: a/b\n\nhi", part("", "Content-Disposition: attachment; filename*0*=utf-8''%C4%81; filename*1=\"b.pdf\"\n", pdf)),
 	} {
 		f.Add([]byte(email))
 	}
 	f.Fuzz(func(t *testing.T, email []byte) {
 		b := parse(t, string(email))
 		harmless(t, b.HTML)
+		checkFiles(t, b)
 		if !utf8.ValidString(b.Text) || strings.TrimSpace(b.Text) != b.Text {
 			t.Errorf("bad text %q", b.Text)
 		}

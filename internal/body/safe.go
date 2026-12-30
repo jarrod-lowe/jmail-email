@@ -189,7 +189,7 @@ func (w *walker) picture(src string) (key, value string) {
 		return "", ""
 	case "cid":
 		cid, err := url.PathUnescape(rest)
-		if err != nil || w.fileID == nil {
+		if err != nil {
 			return "", ""
 		}
 		return "data-file", w.fileID(cid)
