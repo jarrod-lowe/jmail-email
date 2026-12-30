@@ -27,6 +27,8 @@ var (
 	headerLine   = regexp.MustCompile(`(?i)^\*?(from|sent|date|to|cc|subject|importance|attachments):\*?(.*)$`)
 	endsInColon  = regexp.MustCompile(`[:：]\s*$`)
 	clock        = regexp.MustCompile(`\d[:.h]\d\d`)
+	date         = regexp.MustCompile(`\b(19|20)\d\d\b|\d[/.-]\d{1,2}[/.-]\d`)
+	inBrackets   = regexp.MustCompile(`<[^<>\s]+@[^<>\s]+>`)
 	sentFrom     = regexp.MustCompile(`(?i)^(sent from my (iphone|ipad|android|samsung|galaxy|pixel|huawei|blackberry|windows phone|mobile|phone|tablet)\b[^.!?]{0,30}|` +
 		`sent from (outlook|mail|yahoo mail|gmail|proton ?mail)( (for|on|mobile)\b[^.!?]{0,30})?|get outlook for (ios|android|mac))\.?$`)
 )
@@ -222,7 +224,7 @@ func (w *walker) shorten(text string, isHTML bool) string {
 }
 
 // attribution gives where in the lines before a quote the ones that say whose it is begin, or their end if there
-// are none. Whatever the language, they end in a colon and have a time or an address.
+// are none. Whatever the language, they end in a colon, and have a date with a time or an address in brackets.
 func attribution(lines []string) int {
 	end := len(lines)
 	for end > 0 && lines[end-1] == "" {
@@ -236,10 +238,10 @@ func attribution(lines []string) int {
 		if size += len(lines[start]); size > 400 {
 			break
 		}
-		if clock.MatchString(lines[start]) {
+		if clock.MatchString(lines[start]) && date.MatchString(lines[start]) {
 			return start
 		}
-		if address == len(lines) && strings.Contains(lines[start], "@") {
+		if address == len(lines) && inBrackets.MatchString(lines[start]) {
 			address = start
 		}
 	}

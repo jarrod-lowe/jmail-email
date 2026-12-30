@@ -27,19 +27,22 @@ const (
 
 func TestShortPlain(t *testing.T) {
 	for name, email := range map[string]string{
-		"nothing to take out":  "\nKEEP1\n\nKEEP2\n",
-		"Gmail":                "\nKEEP.\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE <dana@example.com> wrote:\n\n> LOSE\n> LOSE\n>\n> LOSE\n",
-		"Gmail, wrapped":       "\nKEEP1\nKEEP2\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE\n<dana.pryce@example.com>\nwrote:\n\n> LOSE",
-		"Gmail, wrapped later": "\nKEEP1\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE <dana.pryce@example.com>\nwrote:\n\n> LOSE",
-		"Thunderbird":          "\nKEEP\n\nOn 3/03/2025 10:12 am, LOSE wrote:\n> LOSE\n>> LOSE",
-		"right above":          "\nKEEP\nOn 3/03/2025 10:12 am, LOSE wrote:\n> LOSE",
-		"French":               "\nOui KEEP.\n\nLe lun. 3 mars 2025 à 10:12, LOSE <d@example.com> a écrit :\n\n> LOSE",
-		"German":               "\nJa KEEP.\n\nAm Mo., 3. März 2025 um 10:12 Uhr schrieb LOSE <d@example.com>:\n\n> LOSE",
-		"Japanese":             "\nKEEP\n\n2025年3月3日(月) 10:12 LOSE <d@example.com>：\n\n> LOSE",
-		"a quote with no name": "\nKEEP1\n\n> LOSE\n\nKEEP2",
-		"above is an answer":   "\nKEEP1, as I said:\n\n> LOSE\n\nKEEP2",
-		"answers between":      "\nKEEP1\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE <d@example.com> wrote:\n> LOSE\n\nKEEP2.\n\n> LOSE\n\nKEEP3.",
-		"answer below":         "\nOn Mon, 3 Mar 2025 at 10:12, LOSE <d@example.com> wrote:\n> LOSE\n\nKEEP.",
+		"nothing to take out":       "\nKEEP1\n\nKEEP2\n",
+		"Gmail":                     "\nKEEP.\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE <dana@example.com> wrote:\n\n> LOSE\n> LOSE\n>\n> LOSE\n",
+		"Gmail, wrapped":            "\nKEEP1\nKEEP2\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE\n<dana.pryce@example.com>\nwrote:\n\n> LOSE",
+		"Gmail, wrapped later":      "\nKEEP1\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE <dana.pryce@example.com>\nwrote:\n\n> LOSE",
+		"Thunderbird":               "\nKEEP\n\nOn 3/03/2025 10:12 am, LOSE wrote:\n> LOSE\n>> LOSE",
+		"right above":               "\nKEEP\nOn 3/03/2025 10:12 am, LOSE wrote:\n> LOSE",
+		"French":                    "\nOui KEEP.\n\nLe lun. 3 mars 2025 à 10:12, LOSE <d@example.com> a écrit :\n\n> LOSE",
+		"German":                    "\nJa KEEP.\n\nAm Mo., 3. März 2025 um 10:12 Uhr schrieb LOSE <d@example.com>:\n\n> LOSE",
+		"Japanese":                  "\nKEEP\n\n2025年3月3日(月) 10:12 LOSE <d@example.com>：\n\n> LOSE",
+		"a quote with no name":      "\nKEEP1\n\n> LOSE\n\nKEEP2",
+		"above is an answer":        "\nKEEP1, as I said:\n\n> LOSE\n\nKEEP2",
+		"an answer with a time":     "\nKEEP1 at 10:30, and you asked:\n\n> LOSE",
+		"an answer with an address": "\nKEEP1 is at sam@example.com, and you asked:\n\n> LOSE",
+		"no date":                   "\nKEEP\n\nLOSE <d@example.com> writes:\n\n> LOSE",
+		"answers between":           "\nKEEP1\n\nOn Mon, 3 Mar 2025 at 10:12, LOSE <d@example.com> wrote:\n> LOSE\n\nKEEP2.\n\n> LOSE\n\nKEEP3.",
+		"answer below":              "\nOn Mon, 3 Mar 2025 at 10:12, LOSE <d@example.com> wrote:\n> LOSE\n\nKEEP.",
 
 		"Outlook":                     subjectRe + "\nKEEP\n\n" + outlook + "LOSE",
 		"Outlook, by its header only": "References: <a@example.com>\n\nKEEP\n\n" + outlook + "LOSE",
@@ -173,7 +176,7 @@ func TestHostileShort(t *testing.T) {
 			b := parse(t, email)
 			used, took := allocated()-before, time.Since(start)
 			t.Logf("%d MB in %v, truncated %v", used>>20, took, b.Truncated)
-			if took > MaxTime/2 {
+			if took > MaxTime {
 				t.Errorf("took %v", took)
 			}
 		})

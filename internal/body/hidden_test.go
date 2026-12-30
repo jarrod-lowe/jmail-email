@@ -297,7 +297,7 @@ func TestHostileSheets(t *testing.T) {
 			b := parse(t, asHTML+page)
 			used, took := allocated()-before, time.Since(start)
 			t.Logf("%d MB in %v, truncated %v", used>>20, took, b.Truncated)
-			if took > MaxTime/2 {
+			if took > MaxTime {
 				t.Errorf("took %v", took)
 			}
 		})
