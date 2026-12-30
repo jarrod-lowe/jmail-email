@@ -24,7 +24,7 @@ const (
 
 // styled are the properties that can hide text, once longhand has spelled out the others.
 var styled = strings.Fields(`background-clip background-color background-image bottom color display float font-size height left
-	max-height max-width min-height min-width opacity overflow padding-bottom padding-left padding-right padding-top
+	max-height max-width min-height min-width opacity overflow-x overflow-y padding-bottom padding-left padding-right padding-top
 	position right text-indent top visibility width`)
 
 // ownStyle is where an element's style waits while those of the style sheets are put in its place. No email can
@@ -142,7 +142,10 @@ func (h *hider) look(n *html.Node, l look) look {
 	if strings.HasSuffix(get("opacity"), "%") {
 		opacity /= 100
 	}
-	clips := strings.Contains(get("overflow"), "hidden") || strings.Contains(get("overflow"), "clip")
+	across, down := get("overflow-x"), get("overflow-y")
+	clips := func(this, other string) bool { // hidden on one side makes the other scroll
+		return this == "hidden" || this == "clip" || other == "hidden"
+	}
 	moves := get("position") != "" && get("position") != "static" && get("position") != "sticky"
 	var box bool
 	box, l.block = h.box(n)
@@ -150,7 +153,7 @@ func (h *hider) look(n *html.Node, l look) look {
 	l.ends = n.Data == "br" || l.block && !strings.HasPrefix(display, "inline") && display != "table-cell" &&
 		(get("float") == "" || get("float") == "none") && get("position") != "absolute" && get("position") != "fixed"
 	l.gone = display == "none" || err == nil && opacity <= faint ||
-		box && clips && (isSmall("height") || isSmall("width")) ||
+		box && (clips(down, across) && isSmall("height") || clips(across, down) && isSmall("width")) ||
 		moves && slices.ContainsFunc([]string{"left", "right", "top", "bottom"}, isFar)
 
 	switch v := get("visibility"); {
@@ -335,9 +338,7 @@ func longhand(name string, tokens []css.Token) []declaration {
 	name = strings.ToLower(unescape(name))
 	name = strings.TrimPrefix(name, "-webkit-")
 	switch name {
-	case "font", "background", "padding":
-	case "overflow-x", "overflow-y":
-		name = "overflow"
+	case "font", "background", "overflow", "padding":
 	default:
 		if !slices.Contains(styled, name) {
 			return nil
@@ -379,6 +380,9 @@ func longhand(name string, tokens []css.Token) []declaration {
 		return []declaration{{"background-color", value, important}, {"background-image", image, important}}
 	case "background-image":
 		value = image
+	case "overflow":
+		sides := strings.Fields(value)
+		return []declaration{{"overflow-x", sides[0], important}, {"overflow-y", sides[len(sides)-1], important}}
 	case "padding": // of the top, right, bottom and left
 		sides := strings.Fields(value)
 		if len(sides) == 0 || len(sides) > 4 {

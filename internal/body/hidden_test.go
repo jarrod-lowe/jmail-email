@@ -205,6 +205,23 @@ func TestHidingPages(t *testing.T) {
 		`<style>.x{padding:9px 0}</style><div class=x style="height:0;overflow:hidden">GOOD</div>`,
 		`<body style="height:0;overflow:hidden">GOOD`,
 
+		`<div style="width:0;overflow-y:clip">GOOD</div>`,
+		`<div style="height:0;overflow-y:clip">BAD</div>`,
+		`<div style="width:0;overflow-y:hidden">BAD</div>`, // the other side scrolls then
+		`<div style="width:0;overflow:visible hidden">BAD</div>`,
+		`<div style="width:0;overflow:visible clip">GOOD</div>`,
+		`<div style="width:0;overflow:hidden;overflow:visible">GOOD</div>`,
+
+		// Selectors with no tag, class or ID, and one that can't be read.
+		`<style>:root{background:#222}</style><p style="color:white">GOOD<b style="color:#222">BAD</b></p>`,
+		`<style>html:root{background:black}</style><p style="color:white">GOOD</p>`,
+		`<style>.y:root{background:black}</style><p style="color:white">BAD</p>`,
+		`<style>:first-child{background:black}</style><p style="color:white">GOOD</p>`,
+		`<style>[x]{background:black}</style><p x style="color:white">GOOD</p>`,
+		`<style>.sm\:x{background:black}</style><p class="sm:x" style="color:white">GOOD</p>`,
+		`<style>.sm\:x{display:none}</style><p class="sm:x">GOOD</p><p style="color:white">BAD</p>`,
+		`<style>` + strings.Repeat("i ", maxTokens) + `{background:black}</style><p style="color:white">GOOD</p>`,
+
 		// Some elements have a size or colours of their own.
 		`<div style="font-size:0"><font size=3>GOOD</font><font size=+1>GOOD</font><font size=x>BAD</font><font size=3 style="font-size:0">BAD</font></div>`,
 		`<div style="color:white"><mark>GOOD</mark><button>GOOD</button><mark style="background:none;color:white">BAD</mark></div>`,

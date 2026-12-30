@@ -85,6 +85,7 @@ type page struct {
 	rules    int // so far, or -1 if they are too much
 	matches  int
 	work     int
+	unread   bool // a rule sets a colour of nobody knows what
 }
 
 // newPage also makes the elements ready for go-premailer.
@@ -224,7 +225,12 @@ func (p *page) add(sheet *strings.Builder, tokens []css.Token, found []declarati
 			colours.WriteString(d.name + ":" + unknown + end)
 		}
 	}
-	for _, s := range readSelectors(tokens) {
+	selectors, all := readSelectors(tokens)
+	if !all && colours.Len() > 0 && !p.unread {
+		p.unread = true
+		selectors = append(selectors, selector{path: []compound{nil}, child: []bool{false}})
+	}
+	for _, s := range selectors {
 		style := known.String()
 		if !sure || !s.sure {
 			style = colours.String()
@@ -289,8 +295,9 @@ func (s selector) String() string {
 }
 
 // readSelectors reads tags, classes, IDs and those inside one another. Of others, such as :hover and [x], it
-// gives what it can and isn't sure. One that it can't read at all is left out.
-func readSelectors(tokens []css.Token) (all []selector) {
+// gives what it can and isn't sure. One that it can't read at all is left out, and then ok is false.
+func readSelectors(tokens []css.Token) (found []selector, ok bool) {
+	ok = true
 	for len(tokens) > 0 {
 		end, depth := 0, 0
 		for ; end < len(tokens); end++ {
@@ -304,12 +311,14 @@ func readSelectors(tokens []css.Token) (all []selector) {
 				break
 			}
 		}
-		if s, ok := readSelector(tokens[:end]); ok {
-			all = append(all, s)
+		if s, read := readSelector(tokens[:end]); read {
+			found = append(found, s)
+		} else {
+			ok = false
 		}
 		tokens = tokens[min(end+1, len(tokens)):]
 	}
-	return all
+	return found, ok
 }
 
 func opens(t css.Token) bool {
@@ -335,10 +344,10 @@ func readSelector(tokens []css.Token) (s selector, ok bool) {
 		c, started = nil, false
 	}
 	pseudo := false // until the end of the compound
-	for _, t := range tokens {
+	for i, t := range tokens {
 		if opens(t) {
 			skip++
-			s.sure = false
+			s.sure, started = false, true
 			continue
 		} else if closes(t) {
 			skip--
@@ -356,7 +365,13 @@ func readSelector(tokens []css.Token) (s selector, ok bool) {
 			pseudo, child = false, data == ">"
 			s.sure = s.sure && data == ">"
 		case t.TokenType == css.ColonToken:
-			pseudo, s.sure = true, false
+			pseudo = true
+			if len(c) == 0 && i+1 < len(tokens) && strings.EqualFold(string(tokens[i+1].Data), "root") {
+				c = compound{"html"}
+			} else {
+				s.sure = false
+			}
+			started = true
 		case pseudo:
 		case strings.Contains(data, `\`):
 			return s, false
