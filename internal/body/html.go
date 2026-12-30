@@ -15,18 +15,24 @@ const (
 		`footer, form, header, li, main, nav, section, summary, tr`
 )
 
-// html gives the text that a page shows.
-func (w *walker) html(page string) string {
+// html gives the text that a page shows, and the same without quotes and signatures.
+func (w *walker) html(page string) (text, short string) {
 	r := limit(strings.NewReader(page), len(page), w.deadline)
 	doc, err := goquery.NewDocumentFromReader(r)
 	w.truncated = w.truncated || r.passed || err != nil
 	if err != nil { // more elements in one another than the parser allows
-		return ""
+		return "", ""
 	}
+	marks := w.marks(doc.Get(0)) // while the elements have their attributes
 	hide(doc)
 	around(doc.Find(paragraphs), "p")
 	around(doc.Find(lines), "div")
-	return render.InnerText(doc.Get(0))
+	text = tidy(render.InnerText(doc.Get(0)))
+	if len(marks) == 0 {
+		return text, w.shorten(text, true)
+	}
+	apply(marks)
+	return text, w.shorten(tidy(render.InnerText(doc.Get(0))), true)
 }
 
 // around puts an empty element on both sides of each block.

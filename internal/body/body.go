@@ -43,6 +43,7 @@ const (
 // Body is what an email says. Text has nothing of attachments and attached messages.
 type Body struct {
 	Text      string // UTF-8 with \n for line ends, and no characters that show nothing
+	Short     string // Text without signatures and what a reply quotes, or all of it if that leaves nothing
 	HTML      string // safe to show, whatever is in it. Empty if there is none, or if Truncated
 	Files     []File // in order. Those that hold the same are all there
 	Lossy     bool   // something couldn't be read, or only by guessing
@@ -92,7 +93,11 @@ func read(r io.Reader, h header.Header, maxBytes, maxText, maxHTML int) (Body, e
 	}
 
 	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline, cut: l.passed, seen: map[*enmime.Part]bool{}, pictures: pictures(root)}
+	w.setKind(h)
 	v := w.part(root, false)
+	if v.short == "" {
+		v.short = v.text
+	}
 	page := func() string {
 		if w.truncated || w.cut { // some of a page can mislead
 			return ""
@@ -105,7 +110,7 @@ func read(r io.Reader, h header.Header, maxBytes, maxText, maxHTML int) (Body, e
 		files = w.files(root, page()) // without a page there may be fewer
 		files = files[:min(len(files), MaxFiles)]
 	}
-	return Body{Text: v.text, HTML: page(), Files: files, Lossy: w.lossy, Truncated: w.truncated || w.cut}, l.err
+	return Body{Text: v.text, Short: v.short, HTML: page(), Files: files, Lossy: w.lossy, Truncated: w.truncated || w.cut}, l.err
 }
 
 // limited ends quietly when a limit is passed or r fails, as what was read before that is to be kept. It hands
@@ -158,6 +163,7 @@ type walker struct {
 	pictures         map[string][]*enmime.Part // by content ID
 	fileID           func(cid string) string   // the file that has a picture of the page, or empty
 	seen             map[*enmime.Part]bool     // parts whose text was looked at
+	forward, reply   bool                      // whether the email is one
 	cut              bool                      // the last part may not be whole
 	lossy, truncated bool
 }
@@ -165,6 +171,7 @@ type walker struct {
 // shown is what a part shows. A part that shows nothing has neither text nor HTML.
 type shown struct {
 	text   string
+	short  string // the text without quotes and signatures, which may be nothing
 	html   string // empty if the part has no HTML. It may show only a picture, and so have no text
 	isHTML bool   // some of the text was HTML
 }
@@ -172,7 +179,7 @@ type shown struct {
 // or fills in what s lacks. So a page that is only a picture is kept, with the text of the plain version.
 func (s shown) or(other shown) shown {
 	if s.text == "" {
-		s.text, s.isHTML = other.text, other.isHTML
+		s.text, s.short, s.isHTML = other.text, other.short, other.isHTML
 	}
 	if s.html == "" {
 		s.html = other.html
@@ -207,17 +214,23 @@ func (w *walker) part(p *enmime.Part, inDigest bool) shown {
 			return shown{}
 		}
 		w.lossy, w.seen[p] = true, true
-		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
+		return w.plain(p, params["charset"])
 	case kind == "text/html":
 		w.seen[p], w.fileID = true, near(p, w.pictures)
 		page := w.decode(p.Content, params["charset"], true)
-		text := tidy(w.html(page))
-		return shown{text: text, html: w.safe(page, text), isHTML: text != ""}
+		text, short := w.html(page)
+		return shown{text: text, short: short, html: w.safe(page, text), isHTML: text != ""}
 	case kind == "text/plain", !strings.Contains(kind, "/") && !inDigest: // a digest has messages
 		w.seen[p] = true
-		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
+		return w.plain(p, params["charset"])
 	}
 	return shown{}
+}
+
+// plain gives a plain text.
+func (w *walker) plain(p *enmime.Part, charset string) shown {
+	text := tidy(w.decode(p.Content, charset, false))
+	return shown{text: text, short: w.shorten(text, false)}
 }
 
 // multipart gives what a mail program would show of the parts in p.
@@ -253,7 +266,7 @@ func (w *walker) multipart(p *enmime.Part) (best shown) {
 	}
 
 	var all []shown
-	var texts []string
+	var texts, shorts []string
 	hasHTML := false
 	for _, child := range parts {
 		s := w.part(child, p.ContentType == "multipart/digest")
@@ -261,9 +274,12 @@ func (w *walker) multipart(p *enmime.Part) (best shown) {
 		if s.text != "" {
 			texts = append(texts, s.text)
 		}
+		if s.short != "" {
+			shorts = append(shorts, s.short)
+		}
 		best.isHTML, hasHTML = best.isHTML || s.isHTML, hasHTML || s.html != ""
 	}
-	best.text = strings.Join(texts, "\n\n")
+	best.text, best.short = strings.Join(texts, "\n\n"), strings.Join(shorts, "\n\n")
 	if !hasHTML {
 		return best
 	}

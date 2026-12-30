@@ -58,7 +58,7 @@ func check(t *testing.T, tests []sample) {
 	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, want := parse(t, tt.email), Body{Text: tt.want, Lossy: tt.lossy}
+			got, want := parse(t, tt.email), Body{Text: tt.want, Short: tt.want, Lossy: tt.lossy}
 			if got.HTML, got.Files = "", nil; !reflect.DeepEqual(got, want) {
 				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
@@ -178,7 +178,7 @@ func TestHTML(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, want := parse(t, asHTML+tt.html), Body{Text: tt.want}
+			got, want := parse(t, asHTML+tt.html), Body{Text: tt.want, Short: tt.want}
 			if got.HTML, got.Files = "", nil; !reflect.DeepEqual(got, want) {
 				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
@@ -290,7 +290,7 @@ func TestLimits(t *testing.T) {
 	if b := parse(t, open(600)); !reflect.DeepEqual(b, Body{Truncated: true}) {
 		t.Errorf("with too many open elements, got %+v", b)
 	}
-	if b := parse(t, multi("alternative", asPlain+"plain", open(600))); !reflect.DeepEqual(b, Body{Text: "plain", Truncated: true}) {
+	if b := parse(t, multi("alternative", asPlain+"plain", open(600))); !reflect.DeepEqual(b, Body{Text: "plain", Short: "plain", Truncated: true}) {
 		t.Errorf("with too many open elements and an alternative, got %+v", b)
 	}
 }
