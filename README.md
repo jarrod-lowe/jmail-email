@@ -15,4 +15,5 @@ What SES's own checks say about its sender, spam and viruses comes from
 
 `ses-mail` puts each email it receives, as a few fields and no content, on the queue `received`. The function
 [`receive`](handlers/receive/received_queue.go) handles them. **It isn't built yet, so it always fails:** a message
-is tried five times, and is then set aside in a second queue. There is no alarm on that queue yet.
+is tried five times, and is then set aside in a second queue. An alarm
+then goes to Pushover, and so it does if a message waits 15 minutes or the function crashes.

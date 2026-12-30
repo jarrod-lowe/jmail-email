@@ -40,11 +40,13 @@
       "source": "./modules/published-addresses"
     },
     "receive": {
+      "alarm_topic": "${var.deployment.alarm_topic}",
       "callers": {
         "received": "${module.received.for_function}"
       },
       "description": "Gives each email that ses-mail received to core",
       "environment": "${var.environment}",
+      "errors_alarm_name": "${replace(replace(var.names[\"receive\"][\"errors_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "log_group_name": "${replace(replace(var.names[\"receive\"][\"log_group_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "memory_mb": 128,
       "name": "${replace(replace(var.names[\"receive\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
@@ -56,6 +58,7 @@
       "zip_path": "${path.module}/../../.rdk/build/receive.zip"
     },
     "received": {
+      "alarm_topic": "${var.deployment.alarm_topic}",
       "description": "Emails that ses-mail received, waiting to be given to core",
       "function_arn": "${module.receive.function_arn}",
       "function_role_name": "${module.receive.role_name}",
@@ -75,8 +78,10 @@
           "rule": "ses-mail-route-to-jmail-test"
         }
       },
+      "set_aside_alarm_name": "${replace(replace(var.names[\"received\"][\"set_aside_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "set_aside_name": "${replace(replace(var.names[\"received\"][\"set_aside_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
-      "source": "./modules/queue"
+      "source": "./modules/queue",
+      "waiting_alarm_name": "${replace(replace(var.names[\"received\"][\"waiting_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}"
     }
   }
 }
