@@ -2,7 +2,6 @@ package receive
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -14,11 +13,7 @@ import (
 	"github.com/jarrod-lowe/jmail-email/rdk-managed/queue"
 )
 
-// errCannotStore is for an email that somebody owns. It has to fail, so that it isn't lost.
-var errCannotStore = errors.New("somebody owns a recipient, and storing an email isn't built yet (step 3.18)")
-
-// lookupLimit is for all of an email's lookups. It ends before the function's own time does (rdk/receive.yaml), so that a
-// slow core is an ordinary failure, and not a crash.
+// lookupLimit is for all of an email's lookups, so that they leave time to store it.
 const lookupLimit = 20 * time.Second
 
 // owners says whose an email is.

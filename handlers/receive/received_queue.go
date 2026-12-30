@@ -12,20 +12,24 @@ import (
 	"github.com/jarrod-lowe/jmail-email/rdk-managed/queue"
 )
 
-// Received handles one email that ses-mail received. If nobody owns any of its recipients, it goes to the queue
-// unrouted, so that it doesn't wait here with the others.
+// Received handles one email that ses-mail received. It is stored for each account that owns a recipient. Only once that
+// has worked do the recipients that nobody owns go to the queue unrouted, as each try would send them again.
 //
-// If somebody does, it fails for now, and nothing goes to unrouted. That has to wait until the email is stored for its
-// owners, as each try would send it again. A message can come twice, and not in the order of sending.
+// A message can come twice, and not in the order of sending.
 //
 // The log has the text of the error, so it must not hold what is in the message.
 func (h *Handler) Received(ctx context.Context, m queue.Message[Delivery]) error {
+	ctx, cancel := context.WithTimeout(ctx, handleLimit)
+	defer cancel()
 	found, err := h.owners(ctx, "received", m)
 	if err != nil {
 		return err
 	}
-	if len(found.accounts) > 0 {
-		return errCannotStore
+	if err := h.store(ctx, "received", m, found); err != nil {
+		return err
+	}
+	if len(found.unowned) == 0 {
+		return nil
 	}
 	return h.sendToUnrouted(ctx, m.Body, found.unowned)
 }

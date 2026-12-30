@@ -1,0 +1,6 @@
+kind: external-api
+name: raw-email
+description: ses-mail's API, which gives a link to an email as it was received
+project: ses-mail
+address: raw-email
+openapi: https://github.com/jarrod-lowe/ses-mail/blob/main/docs/openapi/raw-email.yaml

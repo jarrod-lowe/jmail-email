@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jarrod-lowe/jmail-email/internal/message/schemas/email-1.json",
+  "title": "Email detail, version 1",
+  "description": "What detail holds in the content.json of an email whose detailSchema is email/1. A stranger wrote all of it but verdicts, so a client must treat it as text and never as HTML. What is left out wasn't in the email, or couldn't be read. New optional fields may be added, so a client must ignore those that it doesn't know.",
+  "type": "object",
+  "required": ["verdicts"],
+  "properties": {
+    "messageId": { "$ref": "#/$defs/id" },
+    "inReplyTo": { "$ref": "#/$defs/ids" },
+    "references": { "description": "The oldest first. If there were too many, the first and the newest.", "$ref": "#/$defs/ids" },
+    "date": {
+      "description": "When the sender says that they sent it, in UTC. It may be wrong. The envelope's sortAt is when it arrived.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "sender": { "description": "Who sent it for the from address.", "$ref": "#/$defs/addresses" },
+    "replyTo": { "description": "Where the sender wants replies.", "$ref": "#/$defs/addresses" },
+    "listId": { "description": "The ID of the mailing list, from List-Id.", "type": "string", "minLength": 1, "maxLength": 1000 },
+    "unsubscribe": {
+      "description": "How to leave the mailing list.",
+      "type": "object",
+      "required": ["links", "oneClick"],
+      "properties": {
+        "links": {
+          "type": "array", "minItems": 1, "maxItems": 10,
+          "items": { "type": "string", "maxLength": 2048, "pattern": "^([Hh][Tt][Tt][Pp][Ss]?|[Mm][Aa][Ii][Ll][Tt][Oo]):" }
+        },
+        "oneClick": { "description": "The sender supports leaving with one request, as in RFC 8058.", "type": "boolean" }
+      }
+    },
+    "verdicts": {
+      "description": "What SES found when it received the email, in its own words, such as PASS or FAIL.",
+      "type": "object",
+      "required": ["spf", "dkim", "dmarc", "spam", "virus"],
+      "properties": {
+        "spf": { "$ref": "#/$defs/verdict" },
+        "dkim": { "$ref": "#/$defs/verdict" },
+        "dmarc": { "$ref": "#/$defs/verdict" },
+        "dmarcPolicy": { "description": "What the sender's domain asks for if DMARC fails.", "$ref": "#/$defs/verdict" },
+        "spam": { "$ref": "#/$defs/verdict" },
+        "virus": { "$ref": "#/$defs/verdict" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "description": "A Message-ID without its angle brackets.", "type": "string", "minLength": 1, "maxLength": 1000 },
+    "ids": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "$ref": "#/$defs/id" } },
+    "addresses": {
+      "type": "array", "minItems": 1, "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": { "type": "string", "minLength": 1, "maxLength": 1000 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    "verdict": { "type": "string", "minLength": 1 }
+  }
+}

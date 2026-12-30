@@ -11,11 +11,12 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.3
 	github.com/aws/smithy-go v1.33.0
 	github.com/gabriel-vasile/mimetype v1.4.17
-	github.com/jarrod-lowe/jmail-core/contract v0.1.0
-	github.com/jarrod-lowe/jmail-core/typekit v0.1.0
+	github.com/jarrod-lowe/jmail-core/contract v0.2.0
+	github.com/jarrod-lowe/jmail-core/typekit v0.2.0
 	github.com/jhillyerd/enmime/v2 v2.6.0
 	github.com/mazznoer/csscolorparser v0.2.0
 	github.com/microcosm-cc/bluemonday v1.0.27
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/tdewolff/parse/v2 v2.25.0
 	github.com/vanng822/go-premailer v1.39.0
 	go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-lambda-go/otellambda v0.73.0
@@ -63,6 +64,8 @@ require (
 	github.com/olekukonko/ll v0.1.8 // indirect
 	github.com/olekukonko/tablewriter v1.1.4 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
+	github.com/romshark/cldr v0.6.2 // indirect
+	github.com/romshark/icumsg v0.8.1 // indirect
 	github.com/ssor/bom v0.0.0-20170718123548-6386211fdfcf // indirect
 	github.com/vanng822/css v1.0.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect

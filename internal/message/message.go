@@ -1,0 +1,187 @@
+// Package message makes an email into the message that core stores. It holds to the limits of core's contract, whatever a
+// stranger wrote: what doesn't fit is cut or left out, and the message says that it is truncated.
+//
+// Text, HTML and attachments aren't in it yet.
+package message
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json/v2"
+	"errors"
+	"slices"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jarrod-lowe/jmail-core/contract"
+	"github.com/jarrod-lowe/jmail-core/typekit"
+
+	"github.com/jarrod-lowe/jmail-email/internal/header"
+	"github.com/jarrod-lowe/jmail-email/internal/verdict"
+)
+
+// Kind is the kind of an email address in core.
+const Kind = "email"
+
+// The most that the contract takes. The lengths are in characters.
+const (
+	maxTitle        = 1000
+	maxName         = 500
+	maxAddress      = 1000
+	maxParticipants = 1000
+	maxDeliveredTo  = 100
+	maxCanary       = 200
+
+	// typekit adds its own part to the envelope, and participants need their brackets.
+	envelopeRoom = 1000
+)
+
+// Delivery is what ses-mail says of an email.
+type Delivery struct {
+	ID         string // the SES message ID
+	ReceivedAt time.Time
+	Verdicts   Verdicts
+	CanaryID   string // empty unless it is a canary
+}
+
+// Email is one that was read. It becomes a message for each account that it is for.
+type Email struct {
+	message typekit.Message
+}
+
+// Read reads the raw email. However bad that is, it isn't an error. The errors have nothing of the email in them.
+func Read(d Delivery, raw []byte) (Email, error) {
+	source := bytes.NewReader(raw)
+	r := bufio.NewReader(source)
+	h, err := header.Read(r)
+	if err != nil {
+		return Email{}, errors.New("the raw email can't be read from memory")
+	}
+	body := raw[len(raw)-source.Len()-r.Buffered():]
+
+	found, err := verdict.Judge(verdict.SES{
+		DMARC: d.Verdicts.DMARC, DMARCPolicy: d.Verdicts.DMARCPolicy, Spam: d.Verdicts.Spam, Virus: d.Verdicts.Virus,
+	}, h)
+	if err != nil {
+		return Email{}, err
+	}
+
+	var t trimmer
+	detail, err := json.Marshal(t.detail(h, d.Verdicts))
+	if err != nil {
+		return Email{}, errors.New("the details of the email can't be written as JSON")
+	}
+	m := typekit.Message{
+		Envelope: contract.Envelope{
+			DedupeKey: dedupeKey(h, raw, body, found.Suspect), DeliveryID: d.ID,
+			Direction: contract.DirectionIn, SortAt: d.ReceivedAt.UTC(),
+			SenderVerified: found.SenderVerified,
+			Title:          t.text(h.Subject, maxTitle),
+			Participants:   t.participants(h),
+			Variables:      map[string]any{contract.VariableSuspect: found.Suspect},
+		},
+		Content: contract.Content{
+			Detail: detail, DetailSchema: DetailSchema,
+			Text: contract.Text{Subject: t.text(h.Subject, maxTitle)},
+		},
+		Files: []typekit.File{{ID: "raw", Role: contract.FileRaw, MediaType: "message/rfc822", Data: raw}},
+	}
+	m.Envelope.Hints = contract.Hints{Lossy: h.Lossy, Truncated: h.Truncated || t.cut, Canary: first(d.CanaryID, maxCanary)}
+	return Email{m}, nil
+}
+
+// Message gives the message for one account. The recipients are those of its addresses that the email came to.
+func (e Email) Message(recipients []string) (typekit.Message, error) {
+	m := e.message
+	var t trimmer
+	recipients = slices.DeleteFunc(slices.Clone(recipients), func(r string) bool { return t.tooLong(r, maxAddress) })
+	m.Envelope.DeliveredTo = atMost(&t, recipients, maxDeliveredTo)
+	if err := t.fit(&m); err != nil {
+		return typekit.Message{}, err
+	}
+	m.Envelope.Hints.Truncated = m.Envelope.Hints.Truncated || t.cut
+	return m, nil
+}
+
+// trimmer cuts what is too long, and remembers that it did.
+type trimmer struct{ cut bool }
+
+func (t *trimmer) text(s string, most int) string {
+	short := first(s, most)
+	t.cut = t.cut || len(short) < len(s)
+	return short
+}
+
+// tooLong is for what has no meaning once it is cut, such as an address, and so is left out.
+func (t *trimmer) tooLong(s string, most int) bool {
+	long := utf8.RuneCountInString(s) > most
+	t.cut = t.cut || long
+	return long
+}
+
+// first gives the first so many characters.
+func first(s string, most int) string {
+	for i := range s {
+		if most == 0 {
+			return s[:i]
+		}
+		most--
+	}
+	return s
+}
+
+func atMost[T any](t *trimmer, list []T, most int) []T {
+	if len(list) <= most {
+		return list
+	}
+	t.cut = true
+	return list[:most:most]
+}
+
+func (t *trimmer) participants(h header.Header) []contract.Participant {
+	var all []contract.Participant
+	for _, in := range []struct {
+		role contract.Role
+		list []header.Address
+	}{{contract.RoleFrom, h.From}, {contract.RoleTo, h.To}, {contract.RoleCc, h.Cc}, {contract.RoleBcc, h.Bcc}} {
+		for _, a := range in.list {
+			if t.tooLong(a.Value, maxAddress) {
+				continue
+			}
+			all = append(all, contract.Participant{
+				Role: in.role, Address: contract.Address{Kind: Kind, Value: a.Value}, Name: t.text(a.Name, maxName),
+			})
+		}
+	}
+	return atMost(t, all, maxParticipants)
+}
+
+// fit leaves out the last participants if the envelope would be too long as JSON. Nothing else in it can be that long.
+func (t *trimmer) fit(m *typekit.Message) error {
+	rest := m.Envelope
+	rest.Participants = nil
+	for _, f := range m.Files {
+		rest.Files = append(rest.Files, contract.File{ID: f.ID, Role: f.Role, Name: f.Name})
+	}
+	left := contract.MaxEnvelopeBytes - envelopeRoom
+	for i, part := range append([]any{rest}, anys(m.Envelope.Participants)...) {
+		data, err := json.Marshal(part)
+		if err != nil {
+			return errors.New("the envelope can't be written as JSON") // the cause could have a value in it
+		}
+		left -= len(data) + len(",")
+		if left < 0 && i > 0 {
+			m.Envelope.Participants = atMost(t, m.Envelope.Participants, i-1)
+			return nil
+		}
+	}
+	return nil
+}
+
+func anys[T any](list []T) []any {
+	all := make([]any, len(list))
+	for i, v := range list {
+		all[i] = v
+	}
+	return all
+}

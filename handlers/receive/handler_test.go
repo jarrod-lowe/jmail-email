@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -44,7 +43,23 @@ func (q *fakeQueue) SendMessage(_ context.Context, in *sqs.SendMessageInput, _ .
 	return &sqs.SendMessageOutput{}, nil
 }
 
-// newHandler gives a handler with a fake core and a fake queue unrouted.
+const rawEmail = "Message-ID: <1@example.com>\r\nFrom: Secret <secret@example.com>\r\nSubject: secret\r\n\r\nsecret"
+
+// fakeEmails has one email, or fails.
+type fakeEmails struct {
+	t    *testing.T
+	raw  string
+	fail error
+}
+
+func (e *fakeEmails) Get(_ context.Context, id string) ([]byte, error) {
+	if id != "made-up-message-1" {
+		e.t.Errorf("asked for the email %q", id)
+	}
+	return []byte(e.raw), e.fail
+}
+
+// newHandler gives a handler with a fake core, which knows emails, a fake ses-mail and a fake queue unrouted.
 func newHandler(t *testing.T) (*Handler, *fakecore.Core, *fakeQueue) {
 	t.Helper()
 	core := fakecore.New(t)
@@ -52,16 +67,19 @@ func newHandler(t *testing.T) (*Handler, *fakecore.Core, *fakeQueue) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := register(t.Context(), client); err != nil {
+		t.Fatal(err)
+	}
 	unrouted := &fakeQueue{t: t}
-	return &Handler{core: client, sqs: unrouted, unroutedURL: unroutedURL}, core, unrouted
+	return &Handler{core: client, emails: &fakeEmails{t: t, raw: rawEmail}, sqs: unrouted, unroutedURL: unroutedURL}, core, unrouted
 }
 
 func claim(core *fakecore.Core, account, address string) {
 	core.Claim(account, contract.Address{Kind: kind, Value: address})
 }
 
-// message is a message with the agreed event, but for these recipients.
-func message(t *testing.T, recipients ...string) queue.Message[Delivery] {
+// newMessage is a message with the agreed event, but for these recipients.
+func newMessage(t *testing.T, recipients ...string) queue.Message[Delivery] {
 	t.Helper()
 	d := decode(t, agreed)
 	d.Recipients = recipients
@@ -80,7 +98,11 @@ func logged(t *testing.T) *bytes.Buffer {
 
 func TestNew(t *testing.T) {
 	t.Setenv("AWS_REGION", "ap-southeast-2")
-	t.Setenv("CORE_URL", "https://core.example")
+	t.Setenv("AWS_ACCESS_KEY_ID", "made-up")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "made-up")
+	core := fakecore.New(t)
+	t.Setenv("CORE_URL", core.URL)
+	t.Setenv("RAW_EMAIL_URL", "https://ses-mail.example")
 	t.Setenv("UNROUTED_QUEUE_URL", unroutedURL)
 	h, err := New(t.Context())
 	if err != nil {
@@ -89,9 +111,11 @@ func TestNew(t *testing.T) {
 	if h.unroutedURL != unroutedURL {
 		t.Errorf("the queue unrouted is at %q", h.unroutedURL)
 	}
-	t.Setenv("CORE_URL", "")
-	if _, err := New(t.Context()); err == nil {
-		t.Error("it starts without core's address")
+	for _, name := range []string{"RAW_EMAIL_URL", "CORE_URL"} {
+		t.Setenv(name, "")
+		if _, err := New(t.Context()); err == nil {
+			t.Errorf("it starts without %s", name)
+		}
 	}
 }
 
@@ -129,7 +153,7 @@ func TestOwners(t *testing.T) {
 	claim(core, "untagged", "me@example.com")
 	claim(core, "domain", "*@example.com")
 
-	got, err := h.owners(t.Context(), "received", message(t,
+	got, err := h.owners(t.Context(), "received", newMessage(t,
 		"ME+Shop@Example.com", "me+other@example.com", "me@example.com", "Me@example.com", "anyone@example.com",
 		"nobody@madeup.example", "not an address", "nobody@madeup.example", ""))
 	if err != nil {
@@ -151,7 +175,7 @@ func TestOwners(t *testing.T) {
 func TestReceivedSendsWhatNobodyOwnsToUnrouted(t *testing.T) {
 	h, _, unrouted := newHandler(t)
 	log := logged(t)
-	m := message(t, "Nobody+shop@madeup.example", "not an address")
+	m := newMessage(t, "Nobody+shop@madeup.example", "not an address")
 	m.Body.DMARCPolicy, m.Body.CanaryID = "", "" // as when ses-mail sent null
 	if err := h.Received(t.Context(), m); err != nil {
 		t.Fatal(err)
@@ -186,39 +210,11 @@ func TestReceivedSendsWhatNobodyOwnsToUnrouted(t *testing.T) {
 	}
 }
 
-// Until receive can store an email, one that somebody owns has to fail, so that none is lost. Nothing goes to
-// unrouted before that works, or each try would send it again.
-func TestOwnedEmailsFailUntilTheyCanBeStored(t *testing.T) {
-	h, core, unrouted := newHandler(t)
-	log := logged(t)
-	claim(core, "account1", "me@example.com")
-	for name, recipients := range map[string][]string{
-		"all owned":  {"me@example.com"},
-		"some owned": {"nobody@madeup.example", "me+shop@example.com"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			for _, handle := range []func(context.Context, queue.Message[Delivery]) error{h.Received, h.Unrouted} {
-				if err := handle(t.Context(), message(t, recipients...)); !errors.Is(err, errCannotStore) {
-					t.Errorf("got the error %v, want %v", err, errCannotStore)
-				}
-			}
-		})
-	}
-	if len(unrouted.sent) != 0 {
-		t.Error("something was sent to unrouted")
-	}
-	for _, secret := range []string{"account1", "example"} {
-		if strings.Contains(log.String(), secret) {
-			t.Errorf("the log has %q", secret)
-		}
-	}
-}
-
 func TestFailedLookupSendsNothing(t *testing.T) {
 	h, core, unrouted := newHandler(t)
 	for _, handle := range []func(context.Context, queue.Message[Delivery]) error{h.Received, h.Unrouted} {
 		core.Fail(typekit.CallResolve, http.StatusForbidden)
-		err := handle(t.Context(), message(t, "nobody@madeup.example", "someone@madeup.example"))
+		err := handle(t.Context(), newMessage(t, "nobody@madeup.example", "someone@madeup.example"))
 		if e, ok := errors.AsType[*typekit.Error](err); !ok || e.Status != http.StatusForbidden {
 			t.Errorf("got the error %v, want typekit's own", err)
 		}
@@ -238,10 +234,10 @@ func TestSlowCoreIsAnError(t *testing.T) {
 			t.Fatal(err)
 		}
 		h, start := &Handler{core: client}, time.Now()
-		if err := h.Received(t.Context(), message(t, "me@example.com")); err == nil {
+		if err := h.Received(t.Context(), newMessage(t, "me@example.com")); err == nil {
 			t.Error("the message counts as done")
 		}
-		if took := time.Since(start); took >= 30*time.Second { // the function's timeout, in rdk/receive.yaml
+		if took := time.Since(start); took >= 120*time.Second { // the function's timeout, in rdk/receive.yaml
 			t.Errorf("it took %v", took)
 		}
 	})
@@ -263,7 +259,7 @@ func TestReceivedFailsIfUnroutedRefuses(t *testing.T) {
 		"send to unrouted: there is no usable answer": errors.New("secret"),
 	} {
 		unrouted.refuse = refuse
-		if err := h.Received(t.Context(), message(t, "nobody@madeup.example")); err == nil || err.Error() != want {
+		if err := h.Received(t.Context(), newMessage(t, "nobody@madeup.example")); err == nil || err.Error() != want {
 			t.Errorf("got the error %v, want %s", err, want)
 		}
 	}
@@ -284,7 +280,7 @@ func TestBadEventsAreRefused(t *testing.T) {
 		"verdicts not there": {func(d *Delivery) { d.Verdicts.DMARC, d.Verdicts.Virus = "", "" }, "verdicts.dmarc, verdicts.virus"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m := message(t, "nobody@madeup.example")
+			m := newMessage(t, "nobody@madeup.example")
 			tc.change(&m.Body)
 			want := "the event lacks these fields, or they are wrong: " + tc.fields
 			if err := h.Received(t.Context(), m); err == nil || err.Error() != want {

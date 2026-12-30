@@ -130,6 +130,15 @@ Another project makes these, under the names that this project's naming policy g
   - api/arn: `/published/test/jmail-core/api/arn`
   - api/url: `/published/test/jmail-core/api/url`
 
+### raw-email
+
+Another project makes these, under the names that this project's naming policy gives them.
+
+- test
+  - path of all that ses-mail publishes: `/published/test/ses-mail/`
+  - raw-email/arn: `/published/test/ses-mail/raw-email/arn`
+  - raw-email/url: `/published/test/ses-mail/raw-email/url`
+
 ### rdk
 
 - test
@@ -673,6 +682,15 @@ The pipeline's check of a pull request fails if a call that a connection here na
 - Copy: `rdk-fetched/core/openapi.json`
 - Connected from: `receive`, `smoke`
 
+### raw-email API
+
+- Description: ses-mail's API, which gives a link to an email as it was received
+- Project: `ses-mail`
+- Address: `raw-email`
+- OpenAPI document: `https://github.com/jarrod-lowe/ses-mail/blob/main/docs/openapi/raw-email.yaml`
+- Copy: `rdk-fetched/raw-email/openapi.json`
+- Connected from: `receive`
+
 ## Addresses for other projects
 
 Each environment publishes these in SSM Parameter Store, as plain text. Every project of
@@ -739,17 +757,27 @@ Publishes for other projects:
 Connected from:
 
 - receive (lambda)
-  - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+  - Settings: `calls: ["putManifest","resolveAddresses","prepareMessage","commitMessage"]`, `where: {"type":"email"}`
 - smoke (deploy-tests)
   - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+
+### raw-email (external-api)
+
+Connected from:
+
+- receive (lambda)
+  - Settings: `calls: ["getRawEmailLink"]`
 
 ### receive (lambda)
 
 Connects to:
 
 - core (external-api)
-  - Settings: `calls: ["resolveAddresses"]`, `where: {"type":"email"}`
+  - Settings: `calls: ["putManifest","resolveAddresses","prepareMessage","commitMessage"]`, `where: {"type":"email"}`
   - Receives: `CORE_URL`
+- raw-email (external-api)
+  - Settings: `calls: ["getRawEmailLink"]`
+  - Receives: `RAW_EMAIL_URL`
 - unrouted (queue)
   - Settings: `profile: send`
   - Receives: `UNROUTED_QUEUE_URL`
