@@ -115,6 +115,8 @@ func TestFiles(t *testing.T) {
 			"p1 attachment \"a.pdf\" application/pdf\np2 attachment \"a.pdf\" application/pdf"},
 		{"an attached multipart", multi("mixed", asPlain+"hi", "Content-Disposition: attachment\nContent-Type: multipart/mixed; boundary=C\n\n"+inside("C", asPlain+"one", part("application/pdf", "", pdf))),
 			"p2-1 attachment \"\" text/plain utf-8\np2-2 attachment \"\" application/pdf"},
+		{"attached alternatives", multi("mixed", asPlain+"hi", "Content-Disposition: attachment\nContent-Type: multipart/alternative; boundary=C\n\n"+inside("C", asPlain+"one", asHTML+"two")),
+			"p2-1 attachment \"\" text/plain utf-8\np2-2 attachment \"\" text/html utf-8"},
 
 		{"a picture that is shown", multi("related", page, picture), `p2 inline "" image/png`},
 		{"a picture that isn't", multi("related", asHTML+"<p>page", picture), `p2 attachment "" image/png`},

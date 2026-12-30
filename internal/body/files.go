@@ -166,7 +166,7 @@ func (w *walker) isFile(p *enmime.Part) bool {
 		return false
 	case p.Parent != nil && p.Parent.ContentType == "multipart/signed" && strings.HasSuffix(kind, "-signature"):
 		return false // the original has it
-	case strings.EqualFold(p.Disposition, "attachment"), isCalendar(p):
+	case isAttached(p), isCalendar(p):
 		return true
 	case isVersion(p):
 		return false
@@ -181,7 +181,17 @@ func (w *walker) isFile(p *enmime.Part) bool {
 // isVersion says whether p is one of the versions of a text. Those have names now and then, which say nothing.
 func isVersion(p *enmime.Part) bool {
 	return p.Parent != nil && p.Parent.ContentType == "multipart/alternative" && strings.HasPrefix(p.ContentType, "text/") &&
-		!strings.EqualFold(p.Disposition, "attachment")
+		!isAttached(p)
+}
+
+// isAttached says whether p, or a multipart that it is in, is marked as an attachment. The text has nothing of those.
+func isAttached(p *enmime.Part) bool {
+	for ; p != nil; p = p.Parent {
+		if strings.EqualFold(p.Disposition, "attachment") {
+			return true
+		}
+	}
+	return false
 }
 
 func inAlternative(p *enmime.Part) bool {
