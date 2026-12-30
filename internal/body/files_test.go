@@ -132,6 +132,13 @@ func TestFiles(t *testing.T) {
 		{"a picture labelled as text", multi("related", page, part("text/plain", "Content-ID: <pic>\n", png)), `p2 inline "" image/png`},
 		{"a frame", multi("related", page, picture, asHTML+"frame"), "p2 inline \"\" image/png\np3 attachment \"\" text/html utf-8"},
 		{"alternative with pictures", multi("alternative", asPlain+"plain", "Content-Type: multipart/related; boundary=C\n\n"+inside("C", page, picture)), `p2-2 inline "" image/png`},
+		{"versions with different pictures", multi("alternative",
+			"Content-Type: multipart/related; boundary=C\n\n"+inside("C", page, picture),
+			"Content-Type: multipart/related; boundary=D\n\n"+inside("D", page, part("image/gif", "Content-ID: <pic>\n", gif))),
+			"p1-2 attachment \"\" image/png\np2-2 inline \"\" image/gif"},
+		{"pages with a picture each", multi("mixed", picture,
+			"Content-Type: multipart/related; boundary=C\n\n"+inside("C", page, part("image/gif", "Content-ID: <pic>\n", gif)), page),
+			"p1 inline \"\" image/png\np2-2 inline \"\" image/gif"},
 		{"a page that isn't used", multi("alternative", "Content-Type: multipart/related; boundary=C\n\n"+inside("C", page, picture), asHTML+"last"), `p1-2 attachment "" image/png`},
 
 		{"signed", multi("signed", asPlain+"hi", part("application/pkcs7-signature; name=smime.p7s", attached("smime.p7s"), "x")), ""},
@@ -307,6 +314,7 @@ func TestFileCost(t *testing.T) {
 		"attached emails": many("Content-Type: message/rfc822\n\n" + strings.Repeat("To: <a@b>, <\n", 150) + "Subject: x\n"),
 		"long subjects":   many("Content-Type: message/rfc822\n\nSubject: " + strings.Repeat("=?utf-8?Q?=41?=", 130)),
 		"a long name":     multi("mixed", part("application/pdf", attached(`"`+strings.Repeat("e\u0301\u200d", size/20)+`"`), pdf)),
+		"one content ID":  multi("mixed", append([]string{asHTML + strings.Repeat("<img src=cid:x>", 50000)}, strings.Split(strings.Repeat(part("image/png", "Content-ID: <x>\n", png)+"\x00", 900), "\x00")...)...),
 		"content IDs":     asHTML + strings.Repeat("<img src=cid:x>", 1000),
 	} {
 		t.Run(name, func(t *testing.T) {

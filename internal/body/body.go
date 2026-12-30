@@ -91,9 +91,7 @@ func read(r io.Reader, h header.Header, maxBytes, maxText, maxHTML int) (Body, e
 		return Body{Truncated: true}, l.err
 	}
 
-	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline, cut: l.passed, seen: map[*enmime.Part]bool{}}
-	pictures := pictures(root)
-	w.fileID = func(cid string) string { return pictures[cid] }
+	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline, cut: l.passed, seen: map[*enmime.Part]bool{}, pictures: pictures(root)}
 	v := w.part(root, false)
 	page := func() string {
 		if w.truncated || w.cut { // some of a page can mislead
@@ -157,9 +155,10 @@ type walker struct {
 	left             int // of MaxText
 	leftHTML         int // of MaxHTML
 	deadline         time.Time
-	fileID           func(cid string) string // the file that has a picture, or empty
-	seen             map[*enmime.Part]bool   // parts whose text was looked at
-	cut              bool                    // the last part may not be whole
+	pictures         map[string][]*enmime.Part // by content ID
+	fileID           func(cid string) string   // the file that has a picture of the page, or empty
+	seen             map[*enmime.Part]bool     // parts whose text was looked at
+	cut              bool                      // the last part may not be whole
 	lossy, truncated bool
 }
 
@@ -210,7 +209,7 @@ func (w *walker) part(p *enmime.Part, inDigest bool) shown {
 		w.lossy, w.seen[p] = true, true
 		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
 	case kind == "text/html":
-		w.seen[p] = true
+		w.seen[p], w.fileID = true, near(p, w.pictures)
 		page := w.decode(p.Content, params["charset"], true)
 		text := tidy(w.html(page))
 		return shown{text: text, html: w.safe(page, text), isHTML: text != ""}

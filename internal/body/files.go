@@ -66,8 +66,8 @@ func leaves(root *enmime.Part) []*enmime.Part {
 }
 
 // pictures finds the pictures that HTML may show, by their content IDs.
-func pictures(root *enmime.Part) map[string]string {
-	found := map[string]string{}
+func pictures(root *enmime.Part) map[string][]*enmime.Part {
+	found := map[string][]*enmime.Part{}
 	for _, p := range leaves(root) {
 		// enmime's own ContentID has spaces for its plus signs.
 		id := strings.Trim(p.Header.Get("Content-ID"), "<> \t")
@@ -78,13 +78,39 @@ func pictures(root *enmime.Part) map[string]string {
 		if err != nil {
 			unescaped = id
 		}
-		for _, id := range []string{id, unescaped} {
-			if found[id] == "" {
-				found[id] = partID(p)
-			}
+		found[id] = append(found[id], p)
+		if unescaped != id {
+			found[unescaped] = append(found[unescaped], p)
 		}
 	}
 	return found
+}
+
+// near gives the ID of the file with the picture that page means by a content ID. If an email has versions that each
+// have a picture with that ID, it is the one in the smallest multipart that has the page too.
+func near(page *enmime.Part, pictures map[string][]*enmime.Part) func(cid string) string {
+	found := map[string]string{} // as a page may ask for the same one very often
+	return func(cid string) string {
+		id, ok := found[cid]
+		if !ok && len(pictures[cid]) > 0 {
+			around := map[*enmime.Part]int{}
+			for p := page; p != nil; p = p.Parent {
+				around[p] = len(around)
+			}
+			best := len(around)
+			for _, picture := range pictures[cid] {
+				p := picture
+				for p.Parent != nil && around[p] == 0 { // no picture is the page, which has 0
+					p = p.Parent
+				}
+				if around[p] < best {
+					id, best = partID(picture), around[p]
+				}
+			}
+			found[cid] = id
+		}
+		return id
+	}
 }
 
 // pictureType gives the type of a picture that is safe to show, going by its content as a browser does.
