@@ -49,6 +49,8 @@ github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 h1:vzlTzzi4tHLa/JQdIE5LeXw6SEX
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0/go.mod h1:FHXQZnW5pA0txiMr3jApv9uNJzZ+7mYZd+u+PPenCFU=
 github.com/inbucket/html2text v1.0.0 h1:N5kza++4uBBDJ2Z3KUnTRyPNoBcW+YfOgNiNmNB+sgs=
 github.com/inbucket/html2text v1.0.0/go.mod h1:5TrhXQKGU+LXurODaSm55Y9eXoPBRnYiOz4x2XfUoJU=
+github.com/jarrod-lowe/jmail-core/contract v0.1.0 h1:xUTclHO7yua4ITadnR82d5q1kCqSmO2tqXeaEu2yq5M=
+github.com/jarrod-lowe/jmail-core/contract v0.1.0/go.mod h1:udCmhae7A52UoPn+b3hQIsfqUWLpEF2us5Ja7TT4Et0=
 github.com/jhillyerd/enmime/v2 v2.6.0 h1:IB79Mi1EVHGl/rFvNEAjHDsj6q9uZ4zF9zJbKFHQrww=
 github.com/jhillyerd/enmime/v2 v2.6.0/go.mod h1:X9df0EHDdktxxYTp2jFFgeucaNWadFKv0qW3UmA+R70=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=
