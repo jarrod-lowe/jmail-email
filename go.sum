@@ -77,8 +77,8 @@ github.com/inbucket/html2text v1.0.0 h1:N5kza++4uBBDJ2Z3KUnTRyPNoBcW+YfOgNiNmNB+
 github.com/inbucket/html2text v1.0.0/go.mod h1:5TrhXQKGU+LXurODaSm55Y9eXoPBRnYiOz4x2XfUoJU=
 github.com/jarrod-lowe/jmail-core/contract v0.1.0 h1:xUTclHO7yua4ITadnR82d5q1kCqSmO2tqXeaEu2yq5M=
 github.com/jarrod-lowe/jmail-core/contract v0.1.0/go.mod h1:udCmhae7A52UoPn+b3hQIsfqUWLpEF2us5Ja7TT4Et0=
-github.com/jarrod-lowe/jmail-core/typekit v0.0.0-20261230041709-83f2d74af200 h1:gULHwXYqY2sB3AYCAj2WtqWvD13ANhRqQaLp5sl+juM=
-github.com/jarrod-lowe/jmail-core/typekit v0.0.0-20261230041709-83f2d74af200/go.mod h1:JrM6XKkdBFSUlZe5XcVD4gHW4SBO6PDLpaVYuFUH7dE=
+github.com/jarrod-lowe/jmail-core/typekit v0.1.0 h1:Btj4ABQn0Zj+DYqx4rvisxMQW/cZ5c/L03BKhM5D2tk=
+github.com/jarrod-lowe/jmail-core/typekit v0.1.0/go.mod h1:JrM6XKkdBFSUlZe5XcVD4gHW4SBO6PDLpaVYuFUH7dE=
 github.com/jhillyerd/enmime/v2 v2.6.0 h1:IB79Mi1EVHGl/rFvNEAjHDsj6q9uZ4zF9zJbKFHQrww=
 github.com/jhillyerd/enmime/v2 v2.6.0/go.mod h1:X9df0EHDdktxxYTp2jFFgeucaNWadFKv0qW3UmA+R70=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=

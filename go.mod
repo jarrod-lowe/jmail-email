@@ -12,7 +12,7 @@ require (
 	github.com/aws/smithy-go v1.33.0
 	github.com/gabriel-vasile/mimetype v1.4.17
 	github.com/jarrod-lowe/jmail-core/contract v0.1.0
-	github.com/jarrod-lowe/jmail-core/typekit v0.0.0-20261230041709-83f2d74af200
+	github.com/jarrod-lowe/jmail-core/typekit v0.1.0
 	github.com/jhillyerd/enmime/v2 v2.6.0
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/tdewolff/parse/v2 v2.25.0
