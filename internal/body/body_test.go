@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -52,13 +53,13 @@ type sample struct {
 	lossy             bool
 }
 
-// check looks at all but the HTML.
+// check looks at all but the HTML and the files.
 func check(t *testing.T, tests []sample) {
 	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, want := parse(t, tt.email), Body{Text: tt.want, Lossy: tt.lossy}
-			if got.HTML = ""; got != want {
+			if got.HTML, got.Files = "", nil; !reflect.DeepEqual(got, want) {
 				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
 		})
@@ -178,7 +179,7 @@ func TestHTML(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, want := parse(t, asHTML+tt.html), Body{Text: tt.want}
-			if got.HTML = ""; got != want {
+			if got.HTML, got.Files = "", nil; !reflect.DeepEqual(got, want) {
 				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
 		})
@@ -283,13 +284,13 @@ func TestLimits(t *testing.T) {
 	}
 
 	// These two lose the text that they apply to, as nothing comes back from the libraries.
-	if b := parse(t, parts(MaxParts+1)); b != (Body{Truncated: true}) {
+	if b := parse(t, parts(MaxParts+1)); !reflect.DeepEqual(b, Body{Truncated: true}) {
 		t.Errorf("with a part too many, got %+v", b)
 	}
-	if b := parse(t, open(600)); b != (Body{Truncated: true}) {
+	if b := parse(t, open(600)); !reflect.DeepEqual(b, Body{Truncated: true}) {
 		t.Errorf("with too many open elements, got %+v", b)
 	}
-	if b := parse(t, multi("alternative", asPlain+"plain", open(600))); b != (Body{Text: "plain", Truncated: true}) {
+	if b := parse(t, multi("alternative", asPlain+"plain", open(600))); !reflect.DeepEqual(b, Body{Text: "plain", Truncated: true}) {
 		t.Errorf("with too many open elements and an alternative, got %+v", b)
 	}
 }

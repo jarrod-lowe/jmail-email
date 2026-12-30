@@ -329,3 +329,16 @@ func TestHostileTime(t *testing.T) {
 		})
 	}
 }
+
+func TestReadSubject(t *testing.T) {
+	for block, want := range map[string]string{
+		"":                    "",
+		"To: a\n\nSubject: x": "",
+		"To: a\nsubject: =?utf-8?Q?Caf=C3=A9?=\n au lait\nSubject: b\n\nhi": "Café au lait",
+	} {
+		got, err := ReadSubject(bufio.NewReader(strings.NewReader(block)))
+		if err != nil || got != want {
+			t.Errorf("%q: got %q, %v", block, got, err)
+		}
+	}
+}

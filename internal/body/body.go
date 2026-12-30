@@ -1,5 +1,5 @@
-// Package body reads the text of an email that a stranger sent, as a person would see it, and makes its HTML safe
-// to show.
+// Package body reads the text of an email that a stranger sent, as a person would see it, makes its HTML safe to
+// show, and gives its attachments and pictures as files.
 //
 // Bad email is never an error. What can be read is returned, and Lossy or Truncated says that it isn't
 // everything. The work and the memory have limits, whatever is in the email.
@@ -25,7 +25,7 @@ import (
 	"github.com/jarrod-lowe/jmail-email/internal/header"
 )
 
-// The limits. Past MaxParts there is no text at all, and past the others there is what came before.
+// The limits. Past MaxParts there is nothing at all, and past the others there is what came before.
 const (
 	MaxBytes = 40 << 20         // of the body: all that SES takes. Decoding it never makes it bigger
 	MaxText  = 2 << 20          // of all the text that is looked at, before its charset is decoded
@@ -40,10 +40,11 @@ const (
 	overhead  = 4
 )
 
-// Body is what an email says. Attachments and attached messages aren't in it.
+// Body is what an email says. Text has nothing of attachments and attached messages.
 type Body struct {
 	Text      string // UTF-8 with \n for line ends, and no characters that show nothing
 	HTML      string // safe to show, whatever is in it. Empty if there is none, or if Truncated
+	Files     []File // in order. Those that hold the same are all there
 	Lossy     bool   // something couldn't be read, or only by guessing
 	Truncated bool   // a limit was passed, or r failed
 }
@@ -58,6 +59,7 @@ var parser = enmime.NewParser(
 	// Without a charset, and with too little text to guess one, enmime leaves the bytes as they are.
 	enmime.MinCharsetDetectRunes(math.MaxInt),
 	enmime.SetCustomParseMediaType(func(value string) (string, map[string]string, []string, error) {
+		value, _ = charset.Valid(value) // file names often are as they were, in windows-1252
 		kind, params, invalid, err := mediatype.Parse(value)
 		if err != nil {
 			return "", nil, nil, nil // an error would lose the part
@@ -89,13 +91,21 @@ func read(r io.Reader, h header.Header, maxBytes, maxText, maxHTML int) (Body, e
 		return Body{Truncated: true}, l.err
 	}
 
-	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline}
+	w := walker{left: maxText, leftHTML: maxHTML, deadline: deadline, cut: l.passed, seen: map[*enmime.Part]bool{}, pictures: pictures(root)}
 	v := w.part(root, false)
-	b := Body{Text: v.text, HTML: v.html, Lossy: w.lossy, Truncated: w.truncated || l.passed}
-	if b.Truncated { // some of a page can mislead
-		b.HTML = ""
+	page := func() string {
+		if w.truncated || w.cut { // some of a page can mislead
+			return ""
+		}
+		return v.html
 	}
-	return b, l.err
+	files := w.files(root, page())
+	if len(files) > MaxFiles {
+		w.truncated = true
+		files = w.files(root, page()) // without a page there may be fewer
+		files = files[:min(len(files), MaxFiles)]
+	}
+	return Body{Text: v.text, HTML: page(), Files: files, Lossy: w.lossy, Truncated: w.truncated || w.cut}, l.err
 }
 
 // limited ends quietly when a limit is passed or r fails, as what was read before that is to be kept. It hands
@@ -145,7 +155,10 @@ type walker struct {
 	left             int // of MaxText
 	leftHTML         int // of MaxHTML
 	deadline         time.Time
-	fileID           func(cid string) string // the file that has a picture, or empty. Nil until files are kept
+	pictures         map[string][]*enmime.Part // by content ID
+	fileID           func(cid string) string   // the file that has a picture of the page, or empty
+	seen             map[*enmime.Part]bool     // parts whose text was looked at
+	cut              bool                      // the last part may not be whole
 	lossy, truncated bool
 }
 
@@ -167,13 +180,18 @@ func (s shown) or(other shown) shown {
 	return s
 }
 
-// part gives what p shows.
-func (w *walker) part(p *enmime.Part, inDigest bool) shown {
+// note looks at what the library says of p. That a charset is wrong is only a guess, and for decode to find out.
+func (w *walker) note(p *enmime.Part) {
 	for _, e := range p.Errors {
-		if e.Name != enmime.ErrorMissingContentType {
+		if e.Name != enmime.ErrorMissingContentType && e.Name != enmime.ErrorCharsetDeclaration {
 			w.lossy = true
 		}
 	}
+}
+
+// part gives what p shows.
+func (w *walker) part(p *enmime.Part, inDigest bool) shown {
+	w.note(p)
 	if strings.EqualFold(p.Disposition, "attachment") {
 		return shown{}
 	}
@@ -185,16 +203,18 @@ func (w *walker) part(p *enmime.Part, inDigest bool) shown {
 	switch kind := p.ContentType; {
 	case strings.HasPrefix(kind, "multipart/"):
 		if p.Boundary != "" && len(p.Content) > 0 { // enmime leaves it whole when it is too deep
-			w.truncated = true
+			w.truncated, w.seen[p] = true, true
 			return shown{}
 		}
-		w.lossy = true
+		w.lossy, w.seen[p] = true, true
 		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
 	case kind == "text/html":
+		w.seen[p], w.fileID = true, near(p, w.pictures)
 		page := w.decode(p.Content, params["charset"], true)
 		text := tidy(w.html(page))
 		return shown{text: text, html: w.safe(page, text), isHTML: text != ""}
 	case kind == "text/plain", !strings.Contains(kind, "/") && !inDigest: // a digest has messages
+		w.seen[p] = true
 		return shown{text: tidy(w.decode(p.Content, params["charset"], false))}
 	}
 	return shown{}
