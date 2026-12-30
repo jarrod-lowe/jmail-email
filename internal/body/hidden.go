@@ -316,7 +316,9 @@ var (
 	escape     = regexp.MustCompile(`\\(?:([0-9a-fA-F]{1,6})[ \t\n\f\r]?|(.))`)
 	plain      = regexp.MustCompile(`^[a-z0-9#%(),./+ -]+$`)
 	hasImage   = regexp.MustCompile(`url|gradient|var\(|image|element\(`)
-	sizeInFont = regexp.MustCompile(`(?:^|\s)((?:\d+\.?\d*|\.\d+)(?:px|pt|r?em|%)|0)(?:[/\s]|$)`)
+	sizeInFont = regexp.MustCompile(`(?:^|\s)(?:((?:\d+\.?\d*|\.\d+)(?:p[xtc]|in|[cm]m|q|r?(?:em|ex|ch|lh)|[sld]?v(?:[whbi]|min|max)|%)|0|inherit|unset|revert|revert-layer)(?:[/\s]|$)|` +
+		// These have a size, but not one that can be told here.
+		`(?:(?:xx?-)?small|medium|(?:x{1,3}-)?large|smaller|larger|initial|caption|icon|menu|message-box|small-caption|status-bar)(?:[/\s]|$)|(?:var|calc|min|max|clamp)\()`)
 )
 
 func unescape(s string) string {
@@ -362,7 +364,9 @@ func longhand(name string, tokens []css.Token) []declaration {
 		if m == nil {
 			return nil
 		}
-		name, value = "font-size", m[1]
+		if name, value = "font-size", m[1]; value == "" {
+			value = "medium"
+		}
 	}
 	image := "none"
 	if hasImage.MatchString(value) {

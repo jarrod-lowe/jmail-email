@@ -43,6 +43,9 @@ func applySheets(doc *goquery.Document) (ok bool) {
 		}
 	}
 	found.Remove()
+	if len(p.unread) > 0 && p.rules >= 0 { // these may be of any element
+		p.write(&sheet, selector{path: []compound{nil}, child: []bool{false}}, strings.Join(p.unread, ""))
+	}
 	if p.rules <= 0 {
 		return p.rules == 0
 	}
@@ -85,7 +88,7 @@ type page struct {
 	rules    int // so far, or -1 if they are too much
 	matches  int
 	work     int
-	unread   bool // a rule sets a colour of nobody knows what
+	unread   []string // the colours, as declarations, that rules set of nobody knows what
 }
 
 // newPage also makes the elements ready for go-premailer.
@@ -203,7 +206,8 @@ func (p *page) add(sheet *strings.Builder, tokens []css.Token, found []declarati
 	if len(found) == 0 {
 		return
 	}
-	var known, colours strings.Builder
+	var known strings.Builder
+	var colours []string
 	last := map[string]int{} // a rule can be long, and only the last of each name counts
 	for i, d := range found {
 		if d.important {
@@ -222,28 +226,36 @@ func (p *page) add(sheet *strings.Builder, tokens []css.Token, found []declarati
 		}
 		known.WriteString(d.name + ":" + d.value + end)
 		if d.name == "color" || strings.HasPrefix(d.name, "background-") {
-			colours.WriteString(d.name + ":" + unknown + end)
+			colours = append(colours, d.name+":"+unknown+end)
 		}
 	}
 	selectors, all := readSelectors(tokens)
-	if !all && colours.Len() > 0 && !p.unread {
-		p.unread = true
-		selectors = append(selectors, selector{path: []compound{nil}, child: []bool{false}})
+	if !all {
+		for _, colour := range colours {
+			if !slices.Contains(p.unread, colour) {
+				p.unread = append(p.unread, colour)
+			}
+		}
 	}
 	for _, s := range selectors {
 		style := known.String()
 		if !sure || !s.sure {
-			style = colours.String()
+			style = strings.Join(colours, "")
 		}
-		if style == "" {
-			continue
-		}
-		if !p.afford(s) {
-			p.rules = -1
+		if style != "" && !p.write(sheet, s, style) {
 			return
 		}
-		sheet.WriteString(s.String() + "{" + style + "}\n")
 	}
+}
+
+// write adds a rule, unless there is too much to do.
+func (p *page) write(sheet *strings.Builder, s selector, style string) bool {
+	if !p.afford(s) {
+		p.rules = -1
+		return false
+	}
+	sheet.WriteString(s.String() + "{" + style + "}\n")
+	return true
 }
 
 // afford counts a rule, and is false once there is too much to do. How often go-premailer looks at an element
