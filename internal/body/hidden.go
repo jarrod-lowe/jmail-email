@@ -260,7 +260,7 @@ func unescape(s string) string {
 		if m[1] == "" {
 			return m[2]
 		}
-		code, _ := strconv.ParseUint(m[1], 16, 32)
+		code, _ := strconv.ParseInt(m[1], 16, 32)
 		return string(rune(code)) // one that isn't a character becomes U+FFFD
 	})
 }
