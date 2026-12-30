@@ -1,0 +1,16 @@
+{
+  "type": "email",
+  "contractVersion": 1,
+  "icon": "envelope",
+  "tone": "plain",
+  "audience": "participants",
+  "addressKinds": ["email"],
+  "detailSchema": "email/1",
+  "summarise": true,
+  "words": {
+    "en": {
+      "name": "Email",
+      "count": "{count, plural, one {# email} other {# emails}}"
+    }
+  }
+}

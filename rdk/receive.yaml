@@ -1,7 +1,11 @@
 kind: lambda
 name: receive
 description: Gives each email that ses-mail received to core
-timeout_seconds: 30 # a call to core is tried three times, over a few seconds
+# The largest email that SES takes is 40 MB, and it is in memory whole, with its attachments decoded beside it. A hostile
+# one can need more, up to a limit in internal/body.
+memory_mb: 512
+timeout_seconds: 120 # Received and Unrouted give up before this: see handlers/receive/store.go
 connections:
-  core: [{ calls: [resolveAddresses], where: { type: email } }]
+  core: [{ calls: [putManifest, resolveAddresses, prepareMessage, commitMessage], where: { type: email } }]
+  raw-email: [{ calls: [getRawEmailLink] }]
   unrouted: [{ profile: send }]

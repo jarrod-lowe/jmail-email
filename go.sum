@@ -48,6 +48,8 @@ github.com/clipperhouse/displaywidth v0.11.0 h1:lBc6kY44VFw+TDx4I8opi/EtL9m20WSE
 github.com/clipperhouse/displaywidth v0.11.0/go.mod h1:bkrFNkf81G8HyVqmKGxsPufD3JhNl3dSqnGhOoSD/o0=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
+github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=
+github.com/dlclark/regexp2 v1.11.0/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
 github.com/fatih/color v1.19.0 h1:Zp3PiM21/9Ld6FzSKyL5c/BULoe/ONr9KlbYVOfG8+w=
 github.com/fatih/color v1.19.0/go.mod h1:zNk67I0ZUT1bEGsSGyCZYZNrHuTkJJB+r6Q9VuMi0LE=
 github.com/gabriel-vasile/mimetype v1.4.17 h1:asIKbm1+9cHXIqSH3c0TgmSTXocBxqpOAuKk9smYJoU=
@@ -75,10 +77,10 @@ github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 h1:vzlTzzi4tHLa/JQdIE5LeXw6SEX
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0/go.mod h1:FHXQZnW5pA0txiMr3jApv9uNJzZ+7mYZd+u+PPenCFU=
 github.com/inbucket/html2text v1.0.0 h1:N5kza++4uBBDJ2Z3KUnTRyPNoBcW+YfOgNiNmNB+sgs=
 github.com/inbucket/html2text v1.0.0/go.mod h1:5TrhXQKGU+LXurODaSm55Y9eXoPBRnYiOz4x2XfUoJU=
-github.com/jarrod-lowe/jmail-core/contract v0.1.0 h1:xUTclHO7yua4ITadnR82d5q1kCqSmO2tqXeaEu2yq5M=
-github.com/jarrod-lowe/jmail-core/contract v0.1.0/go.mod h1:udCmhae7A52UoPn+b3hQIsfqUWLpEF2us5Ja7TT4Et0=
-github.com/jarrod-lowe/jmail-core/typekit v0.1.0 h1:Btj4ABQn0Zj+DYqx4rvisxMQW/cZ5c/L03BKhM5D2tk=
-github.com/jarrod-lowe/jmail-core/typekit v0.1.0/go.mod h1:JrM6XKkdBFSUlZe5XcVD4gHW4SBO6PDLpaVYuFUH7dE=
+github.com/jarrod-lowe/jmail-core/contract v0.2.0 h1:snvJuO1BABUZV4a7+baCdFgqzDBM/m+7lOlbtSMteBE=
+github.com/jarrod-lowe/jmail-core/contract v0.2.0/go.mod h1:4aIrF7+cCmprqEWtTQEM6pgYb2B5WbJT0+s6l43PdXU=
+github.com/jarrod-lowe/jmail-core/typekit v0.2.0 h1:XBBwumMvo2R4/DB0LyQghxnemdxzV63MvtMeu+RGoGA=
+github.com/jarrod-lowe/jmail-core/typekit v0.2.0/go.mod h1:M/0wH4mwJ0REdwrQfLTYp922aL+EDM4uhi90dKJKeA8=
 github.com/jhillyerd/enmime/v2 v2.6.0 h1:IB79Mi1EVHGl/rFvNEAjHDsj6q9uZ4zF9zJbKFHQrww=
 github.com/jhillyerd/enmime/v2 v2.6.0/go.mod h1:X9df0EHDdktxxYTp2jFFgeucaNWadFKv0qW3UmA+R70=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=
@@ -101,6 +103,12 @@ github.com/olekukonko/tablewriter v1.1.4 h1:ORUMI3dXbMnRlRggJX3+q7OzQFDdvgbN9nVW
 github.com/olekukonko/tablewriter v1.1.4/go.mod h1:+kedxuyTtgoZLwif3P1Em4hARJs+mVnzKxmsCL/C5RY=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
+github.com/romshark/cldr v0.6.2 h1:Knc/WmwXUpzba7WB87M15/jDrDItrPxW0O9m11xfbBM=
+github.com/romshark/cldr v0.6.2/go.mod h1:VS4Qz0cBl1XGxyz55GAbDVppUCgPlcO9SpgVDllkSmI=
+github.com/romshark/icumsg v0.8.1 h1:47ZwAAsUSP1epqlKGCJ4KaCMqaJqzRrSRVwnBJDOFVQ=
+github.com/romshark/icumsg v0.8.1/go.mod h1:1VGmzyAh44zNruUmJSWVOQs9/XZAD/tQmY3ifTD9zwg=
+github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
+github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/ssor/bom v0.0.0-20170718123548-6386211fdfcf h1:pvbZ0lM0XWPBqUKqFU8cmavspvIl9nulOYwdy6IFRRo=
 github.com/ssor/bom v0.0.0-20170718123548-6386211fdfcf/go.mod h1:RJID2RhlZKId02nZ62WenDCkgHFerpIOmW0iT7GKmXM=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=

@@ -34,6 +34,16 @@
       "project": "jmail-core",
       "source": "./modules/external-api"
     },
+    "raw-email": {
+      "address": "raw-email",
+      "names": {
+        "raw-email/arn": "${var.names[\"raw-email\"][\"raw-email/arn\"]}",
+        "raw-email/url": "${var.names[\"raw-email\"][\"raw-email/url\"]}"
+      },
+      "path": "${var.names[\"raw-email\"][\"path\"]}",
+      "project": "ses-mail",
+      "source": "./modules/external-api"
+    },
     "rdk_published_addresses": {
       "parameters": {
         "received/arn": {
@@ -57,13 +67,14 @@
       },
       "connection_values": {
         "CORE_URL": "${module.core.url}",
+        "RAW_EMAIL_URL": "${module.raw-email.url}",
         "UNROUTED_QUEUE_URL": "${module.unrouted.url}"
       },
       "description": "Gives each email that ses-mail received to core",
       "environment": "${var.environment}",
       "errors_alarm_name": "${replace(replace(var.names[\"receive\"][\"errors_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "log_group_name": "${replace(replace(var.names[\"receive\"][\"log_group_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
-      "memory_mb": 128,
+      "memory_mb": 512,
       "name": "${replace(replace(var.names[\"receive\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "policy_statements": [
         {
@@ -72,7 +83,42 @@
           ],
           "effect": "Allow",
           "resources": [
-            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/addresses:resolve"
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/accounts/*/messages:commit",
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/accounts/*/messages:prepare",
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/addresses:resolve",
+            "${module.core.execution_arn}/$default/PUT/sys/v1/types/email/manifest"
+          ]
+        },
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Deny",
+          "resources": [
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/accounts/*/*/messages:commit",
+            "${module.core.execution_arn}/$default/POST/sys/v1/types/email/accounts/*/*/messages:prepare",
+            "${module.core.execution_arn}/$default/*%2F*",
+            "${module.core.execution_arn}/$default/*%2f*"
+          ]
+        },
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Allow",
+          "resources": [
+            "${module.raw-email.execution_arn}/$default/GET/v1/emails/*/link"
+          ]
+        },
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Deny",
+          "resources": [
+            "${module.raw-email.execution_arn}/$default/GET/v1/emails/*/*/link",
+            "${module.raw-email.execution_arn}/$default/*%2F*",
+            "${module.raw-email.execution_arn}/$default/*%2f*"
           ]
         },
         {
@@ -89,7 +135,7 @@
       "role_name": "${replace(replace(var.names[\"receive\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
       "role_path": "${var.roles.path}",
       "source": "./modules/lambda",
-      "timeout_seconds": 30,
+      "timeout_seconds": 120,
       "zip_path": "${path.module}/../../.rdk/build/receive.zip"
     },
     "received": {

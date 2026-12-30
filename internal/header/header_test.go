@@ -252,7 +252,7 @@ func TestLinks(t *testing.T) {
 		{"empty", "", nil},
 		{"with a comment", "<mailto:list@example.com> (Use this to subscribe)", []string{"mailto:list@example.com"}},
 		{"case and folding", "<HTTP://example.com/a\r\n b>", []string{"HTTP://example.com/ab"}},
-		{"other schemes", "<javascript:alert(1)>, <java\r\n script:x>, <data:x>, <//example.com>, <http://example.com>", []string{"http://example.com"}},
+		{"other schemes", "<javascript:alert(1)>, <java\r\n script:x>, <data:x>, <//example.com>, <http>, <http://example.com>", []string{"http://example.com"}},
 		{"no brackets", "https://example.com", nil},
 	}
 	for _, tt := range tests {

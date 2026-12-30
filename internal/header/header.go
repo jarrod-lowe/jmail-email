@@ -90,7 +90,10 @@ func (h Header) Text(name string) string {
 func (h Header) Links(name string) []string {
 	var links []string
 	for _, link := range bracketed(h.First(name)) {
-		scheme, _, _ := strings.Cut(link, ":")
+		scheme, _, found := strings.Cut(link, ":")
+		if !found {
+			continue
+		}
 		switch strings.ToLower(scheme) {
 		case "http", "https", "mailto":
 			links = append(links, link)

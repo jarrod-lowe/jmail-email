@@ -14,15 +14,27 @@ the email apart, [mimetype](https://github.com/gabriel-vasile/mimetype) to tell 
 [csscolorparser](https://github.com/mazznoer/csscolorparser) to read the styles in it and leave out text that nobody
 would see. No library was good enough at finding quotes, so those rules are ours.
 What SES's own checks say about its sender, spam and viruses comes from
-[`internal/verdict`](internal/verdict/verdict.go), which nothing uses yet.
+[`internal/verdict`](internal/verdict/verdict.go).
 
 `ses-mail` puts each email it receives, as a few fields and no content, on the queue `received`. The function
-[`receive`](handlers/receive/received_queue.go) asks core who owns each address that the email was sent to: the address
-itself, then without its `+tag`, then everything at its domain.
+[`receive`](handlers/receive/received_queue.go) handles one at a time:
 
-- **If nobody owns any of them,** the email goes to a second queue, `unrouted`. `receive` looks it up again there on each
-  try, in case somebody has claimed the address since.
-- **If somebody does, it fails, as storing an email isn't built yet.** That is step 3.18 of the plan.
+1. **It asks core who owns each address that the email was sent to:** the address itself, then without its `+tag`, then
+   everything at its domain.
+2. **It gets the raw email.** `ses-mail` gives it a [link that works for a few minutes](internal/rawemail/rawemail.go), as
+   it may not read `ses-mail`'s storage. An email that `ses-mail` no longer has fails.
+3. **It stores the email in core for each account that owns an address,** as [`internal/message`](internal/message/message.go)
+   makes it: the raw email as a file, the subject, the people in it, and whether SES trusts it. What only emails have is in
+   `detail`, as [its schema](internal/message/schemas/email-1.json) says. **An email that can't be parsed is stored too,**
+   with whatever could be read. The text, HTML and attachments aren't stored yet, beyond being in the raw email.
+4. **If nobody owns some of the addresses,** the email goes to a second queue, `unrouted`, for those alone. `receive` looks
+   them up again there on each try, in case somebody has claimed one since, and stores the email for them.
+
+**The same email is stored once,** however often it comes. [`dedupe.go`](internal/message/dedupe.go) decides what the same
+email is.
+
+When a new copy of `receive` starts, it registers with core what an email is, from
+[`manifest.json`](handlers/receive/manifest.json). If that fails it is only logged, and core uses what it had.
 
 A message that fails is tried five times in all, and is then set aside in a queue of its own. An alarm then goes to
 Pushover, and so it does if a message waits 15 minutes or the function crashes.
