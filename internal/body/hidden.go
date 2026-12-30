@@ -24,7 +24,8 @@ const (
 
 // styled are the properties that can hide text, once longhand has spelled out the others.
 var styled = strings.Fields(`background-clip background-color background-image bottom color display float font-size height left
-	max-height max-width min-height min-width opacity overflow position right text-indent top visibility width`)
+	max-height max-width min-height min-width opacity overflow padding-bottom padding-left padding-right padding-top
+	position right text-indent top visibility width`)
 
 // ownStyle is where an element's style waits while those of the style sheets are put in its place. No email can
 // have an attribute with a space in its name.
@@ -129,7 +130,12 @@ func (h *hider) look(n *html.Node, l look) look {
 			px, ok := length(get(name), 16)
 			return ok && px <= tiny
 		}
-		return (atMost(side) || atMost("max-"+side)) && (get("min-"+side) == "" || atMost("min-"+side))
+		for _, room := range append([]string{"min-" + side}, paddings[side]...) {
+			if get(room) != "" && !atMost(room) {
+				return false
+			}
+		}
+		return atMost(side) || atMost("max-"+side)
 	}
 
 	opacity, err := strconv.ParseFloat(strings.TrimSuffix(get("opacity"), "%"), 64)
@@ -194,9 +200,15 @@ var blocks = strings.Fields(`address article aside blockquote body button center
 	figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup html legend li listing main menu nav ol p plaintext pre
 	section summary ul xmp`)
 
+// paddings are those that text can show in when a box has no height or width.
+var paddings = map[string][]string{"height": {"padding-top", "padding-bottom"}, "width": {"padding-left", "padding-right"}}
+
 // box says whether n has a size of its own, past which it can hide its text, and whether it is a block that can
 // indent its text. The parts of a table grow to fit their text, whatever size they are given.
 func (h *hider) box(n *html.Node) (sized, block bool) {
+	if n.Data == "body" || n.Data == "html" { // the window takes over what they say of overflow
+		return false, true
+	}
 	position, float := h.style["position"], h.style["float"]
 	if position == "absolute" || position == "fixed" || float == "left" || float == "right" {
 		return true, true
@@ -214,6 +226,12 @@ func (h *hider) box(n *html.Node) (sized, block bool) {
 // read fills h.style. What comes later wins.
 func (h *hider) read(n *html.Node) {
 	clear(h.style)
+	switch n.Data {
+	case "mark":
+		h.style["color"], h.style["background-color"] = "black", "yellow"
+	case "button":
+		h.style["color"], h.style["background-color"] = "black", "#efefef"
+	}
 	var own, sheets string
 	for _, a := range n.Attr {
 		switch a.Key {
@@ -221,6 +239,10 @@ func (h *hider) read(n *html.Node) {
 			h.style["display"] = "none"
 		case "background":
 			h.style["background-image"] = unknown
+		case "size":
+			if size := strings.TrimLeft(strings.TrimSpace(a.Val), "+-"); n.Data == "font" && size != "" && size[0] >= '0' && size[0] <= '9' {
+				h.style["font-size"] = "medium"
+			}
 		case "bgcolor", "color", "text":
 			name := map[string]string{"bgcolor": "background-color", "color": "color", "text": "color"}[a.Key]
 			if a.Key == "color" && n.Data != "font" || a.Key == "text" && n.Data != "body" {
@@ -313,7 +335,7 @@ func longhand(name string, tokens []css.Token) []declaration {
 	name = strings.ToLower(unescape(name))
 	name = strings.TrimPrefix(name, "-webkit-")
 	switch name {
-	case "font", "background":
+	case "font", "background", "padding":
 	case "overflow-x", "overflow-y":
 		name = "overflow"
 	default:
@@ -357,6 +379,16 @@ func longhand(name string, tokens []css.Token) []declaration {
 		return []declaration{{"background-color", value, important}, {"background-image", image, important}}
 	case "background-image":
 		value = image
+	case "padding": // of the top, right, bottom and left
+		sides := strings.Fields(value)
+		if len(sides) == 0 || len(sides) > 4 {
+			return nil
+		}
+		for i := len(sides); i < 4; i++ {
+			sides = append(sides, sides[max(0, i-2)])
+		}
+		return []declaration{{"padding-top", sides[0], important}, {"padding-right", sides[1], important},
+			{"padding-bottom", sides[2], important}, {"padding-left", sides[3], important}}
 	default:
 		if value == unknown && name != "color" && name != "background-color" {
 			return nil

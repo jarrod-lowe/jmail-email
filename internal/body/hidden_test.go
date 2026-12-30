@@ -196,6 +196,19 @@ func TestHidingPages(t *testing.T) {
 		`<div style="height:0;min-height:0;overflow:hidden">BAD</div>`,
 		`<div style="height:0;min-width:20px;overflow:hidden">BAD</div>`,
 
+		`<div style="height:0;padding:20px;overflow:hidden">GOOD</div>`,
+		`<div style="height:0;padding:0 20px;overflow:hidden">BAD</div>`,
+		`<div style="width:0;padding:0 20px;overflow:hidden">GOOD</div>`,
+		`<div style="width:0;padding:0 0 0 2em;overflow:hidden">GOOD</div>`,
+		`<div style="height:0;padding:0;padding-bottom:9px;overflow:hidden">GOOD</div>`,
+		`<div style="height:0;padding:9px;padding:0px 0px;overflow:hidden">BAD</div>`,
+		`<style>.x{padding:9px 0}</style><div class=x style="height:0;overflow:hidden">GOOD</div>`,
+		`<body style="height:0;overflow:hidden">GOOD`,
+
+		// Some elements have a size or colours of their own.
+		`<div style="font-size:0"><font size=3>GOOD</font><font size=+1>GOOD</font><font size=x>BAD</font><font size=3 style="font-size:0">BAD</font></div>`,
+		`<div style="color:white"><mark>GOOD</mark><button>GOOD</button><mark style="background:none;color:white">BAD</mark></div>`,
+
 		// What is hidden stays so if a rule that may not apply would show it, as nobody may ever see it.
 		"<style>.x{display:none} @media (max-width:1px){.x{display:block}}</style><p class=x>BAD</p>",
 
