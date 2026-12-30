@@ -71,7 +71,7 @@ func TestHidden(t *testing.T) {
 				`<style>#x{` + style + `}</style><p>Hi</p><div id=x>BAD</div><p>Bye</p>`,
 				`<style>div{` + style + `}</style><p>Hi</p><div>BAD</div><p>Bye</p>`,
 				`<style>DIV.x{` + style + `}</style><p>Hi</p><div class=x>BAD</div><p>Bye</p>`,
-				`<style>div *{` + style + `}</style><p>Hi</p><div><b>BAD</b></div><p>Bye</p>`,
+				`<style>div *{` + style + `}</style><p>Hi</p><div><p>BAD</p></div><p>Bye</p>`,
 			} {
 				if got := seen(t, page); got != "Hi Bye" {
 					t.Errorf("%s\ngives %q", page, got)
@@ -169,6 +169,27 @@ func TestHidingPages(t *testing.T) {
 		// InnerText reads these out.
 		"<mjx-container><b data-latex=BAD>GOOD</b></mjx-container>",
 		"<math><mi>GOOD</mi><semantics><annotation encoding=application/x-tex>BAD</annotation></semantics></math>",
+
+		// Only a box clips or indents, and a cell grows to fit what is in it.
+		`<span style="height:0;overflow:hidden">GOOD</span>`,
+		`<span style="display:inline;max-height:0;overflow:hidden">GOOD</span>`,
+		`<div style="display:inline;width:0;overflow:hidden">GOOD</div>`,
+		`<table><tr style="height:0;overflow:hidden"><td style="height:0;overflow:hidden">GOOD</table>`,
+		`<span style="text-indent:-9999px">GOOD</span>`,
+		`<span style="text-indent:-9999px">GOOD<div>BAD</div></span>`,
+		`<table><td style="text-indent:-9999px">BAD<b>BAD</b></table>`,
+		`<span style="display:inline-block;height:0;overflow:hidden">BAD</span>`,
+		`<span style="display:block;text-indent:-9999px">BAD</span>`,
+		`<span style="position:absolute;height:0;overflow:hidden">BAD</span>`,
+		`<span style="float:left;height:0;overflow:hidden">BAD</span>`,
+		`<td style="display:block;height:0;overflow:hidden">GOOD`, // the tag is dropped outside a table
+		`<table><td style="display:block;height:0;overflow:hidden">BAD</table>`,
+
+		// A style element that may not apply is like an @media that may not.
+		`<style media="screen and (min-width:1px)">p{background:black}</style><p style="color:white">GOOD</p>`,
+		`<style media="(max-width:600px)">.x{display:none}</style><p class=x>GOOD</p>`,
+		`<style media="(max-width:600px)">@media screen{.x{display:none}}</style><p class=x>GOOD</p>`,
+		`<style media="print">p{background:black}</style><p style="color:white">BAD</p>`,
 
 		// A container with no size, and text that has one: common in newsletters.
 		`<div style="font-size:0"><p style="font-size:14px">GOOD</p></div>`,

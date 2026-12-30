@@ -34,8 +34,8 @@ func applySheets(doc *goquery.Document) (ok bool) {
 	size := 0
 	for _, style := range found.EachIter() {
 		if s := style.Text(); size+len(s) <= maxSheets && p.rules >= 0 {
-			if onScreen(attribute(style.Get(0), "media")) == always {
-				p.read(&sheet, s)
+			if c := onScreen(attribute(style.Get(0), "media")); c != never {
+				p.read(&sheet, s, c)
 			}
 			size += len(s)
 		} else {
@@ -145,11 +145,11 @@ func onScreen(media string) certainty {
 	return maybe
 }
 
-// read adds the rules of a sheet that can hide text. Of one that may not apply, there is only that the colours
-// aren't known.
-func (p *page) read(sheet *strings.Builder, text string) {
+// read adds the rules of a sheet that can hide text. The sheet is as certain as c. Of a rule that may
+// not apply, there is only that the colours aren't known.
+func (p *page) read(sheet *strings.Builder, text string, c certainty) {
 	parser := css.NewParser(tdewolff.NewInputString(text), false)
-	inside := []certainty{always} // of each @media or the like that this is in
+	inside := []certainty{c} // of the sheet, and each @media or the like that this is in
 	var selectors []css.Token
 	var found []declaration
 	for p.rules >= 0 {

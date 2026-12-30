@@ -23,7 +23,7 @@ const (
 )
 
 // styled are the properties that can hide text, once longhand has spelled out the others.
-var styled = strings.Fields(`background-clip background-color background-image bottom color display font-size height left
+var styled = strings.Fields(`background-clip background-color background-image bottom color display float font-size height left
 	max-height max-width opacity overflow position right text-indent top visibility width`)
 
 // ownStyle is where an element's style waits while those of the style sheets are put in its place. No email can
@@ -48,7 +48,8 @@ type look struct {
 	gone      bool // and nothing inside it can be seen either
 	invisible bool
 	size      float64
-	indent    float64
+	indent    float64 // passed down, but it moves only text in a block
+	moved     float64 // how far the block that the text is in moves it
 	colour    ink
 	under     ink // the background
 }
@@ -72,7 +73,7 @@ func (c ink) over(under ink) ink {
 }
 
 func (l look) seen() bool {
-	if l.gone || l.invisible || l.size <= tiny || math.Abs(l.indent) > far || l.colour.known && l.colour.a == 0 {
+	if l.gone || l.invisible || l.size <= tiny || math.Abs(l.moved) > far || l.colour.known && l.colour.a == 0 {
 		return false
 	}
 	c := l.colour.over(l.under)
@@ -128,8 +129,9 @@ func (h *hider) look(n *html.Node, l look) look {
 	}
 	clips := strings.Contains(get("overflow"), "hidden") || strings.Contains(get("overflow"), "clip")
 	moves := get("position") != "" && get("position") != "static" && get("position") != "sticky"
+	box, block := h.box(n)
 	l.gone = get("display") == "none" || err == nil && opacity <= faint ||
-		clips && slices.ContainsFunc([]string{"height", "max-height", "width", "max-width"}, isSmall) ||
+		box && clips && slices.ContainsFunc([]string{"height", "max-height", "width", "max-width"}, isSmall) ||
 		moves && slices.ContainsFunc([]string{"left", "right", "top", "bottom"}, isFar)
 
 	if v := get("visibility"); v != "" && !inherits(v) {
@@ -149,6 +151,9 @@ func (h *hider) look(n *html.Node, l look) look {
 	if px, ok := length(get("text-indent"), 16); ok {
 		l.indent = px
 	}
+	if block {
+		l.moved = l.indent
+	}
 
 	picture := get("background-image") == unknown
 	if v := get("background-color"); v != "" && !inherits(v) && v != "initial" && v != "none" {
@@ -166,6 +171,28 @@ func (h *hider) look(n *html.Node, l look) look {
 		l.colour = ink{}
 	}
 	return l
+}
+
+// blocks are the elements that are a block if no style says otherwise.
+var blocks = strings.Fields(`address article aside blockquote body button center dd details dialog dir div dl dt fieldset
+	figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup html legend li listing main menu nav ol p plaintext pre
+	section summary ul xmp`)
+
+// box says whether n has a size of its own, past which it can hide its text, and whether it is a block that can
+// indent its text. The parts of a table grow to fit their text, whatever size they are given.
+func (h *hider) box(n *html.Node) (sized, block bool) {
+	position, float := h.style["position"], h.style["float"]
+	if position == "absolute" || position == "fixed" || float == "left" || float == "right" {
+		return true, true
+	}
+	switch display := h.style["display"]; display {
+	case "block", "inline-block", "flow-root", "list-item", "flex", "inline-flex", "grid", "inline-grid", "-webkit-box":
+		return true, true
+	case "":
+		return slices.Contains(blocks, n.Data), slices.Contains(blocks, n.Data) || n.Data == "td" || n.Data == "th" || n.Data == "caption"
+	default:
+		return false, display == "table-cell" || display == "table-caption"
+	}
 }
 
 // read fills h.style. What comes later wins.
