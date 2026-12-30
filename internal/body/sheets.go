@@ -311,26 +311,31 @@ func (s selector) String() string {
 func readSelectors(tokens []css.Token) (found []selector, ok bool) {
 	ok = true
 	for len(tokens) > 0 {
-		end, depth := 0, 0
-		for ; end < len(tokens); end++ {
-			switch t := tokens[end]; {
-			case opens(t):
-				depth++
-			case closes(t):
-				depth--
-			}
-			if tokens[end].TokenType == css.CommaToken && depth <= 0 {
-				break
-			}
-		}
-		if s, read := readSelector(tokens[:end]); read {
+		var first []css.Token
+		first, tokens = cutSelector(tokens)
+		if s, read := readSelector(first); read {
 			found = append(found, s)
 		} else {
 			ok = false
 		}
-		tokens = tokens[min(end+1, len(tokens)):]
 	}
 	return found, ok
+}
+
+// cutSelector takes the first selector off a list.
+func cutSelector(tokens []css.Token) (first, rest []css.Token) {
+	depth := 0
+	for i, t := range tokens {
+		switch {
+		case opens(t):
+			depth++
+		case closes(t):
+			depth--
+		case t.TokenType == css.CommaToken && depth <= 0:
+			return tokens[:i], tokens[i+1:]
+		}
+	}
+	return tokens, nil
 }
 
 func opens(t css.Token) bool {

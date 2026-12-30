@@ -14,13 +14,15 @@ import (
 const (
 	maxStyle  = 4096  // bytes in one style. Real ones have a few hundred
 	maxNumber = 10000 // in a style, whatever its unit
+	maxCloser = 2     // pixels that letter-spacing may take off
 )
 
 // fontName is all that a quoted text is for.
 var fontName = regexp.MustCompile(`^("[\pL\pN ._-]*"|'[\pL\pN ._-]*')$`)
 
 // properties are those that may stay. None can put something over what is outside the element's box, once its
-// numbers can't be negative and the box scrolls, and none loads anything without a function.
+// numbers can't be negative (but for a little letter-spacing) and the box scrolls, and none loads anything without
+// a function.
 var properties = func() map[string]bool {
 	all := map[string]bool{}
 	for _, p := range strings.Fields(`background-color border border-collapse border-color border-radius border-spacing
@@ -59,17 +61,24 @@ func safeStyle(style string) string {
 		if kind != css.DeclarationGrammar {
 			continue
 		}
-		property, tokens := string(name), p.Values()
-		if n := len(tokens); n > 2 && string(tokens[n-2].Data) == "!" {
-			tokens = tokens[:n-2]
-		}
-		if property == "background" {
-			property, tokens = "background-color", onlyColour(tokens)
-		}
-		if value, ok := safeValue(tokens); ok && properties[property] {
-			out.WriteString(property + ":" + value + ";")
+		if d, _ := safeDeclaration(string(name), p.Values()); d != "" {
+			out.WriteString(d + ";")
 		}
 	}
+}
+
+// safeDeclaration writes a declaration again if it is safe, without its "!". The word after that comes apart.
+func safeDeclaration(property string, tokens []css.Token) (declaration, word string) {
+	if n := len(tokens); n > 2 && string(tokens[n-2].Data) == "!" {
+		tokens, word = tokens[:n-2], string(tokens[n-1].Data)
+	}
+	if property == "background" {
+		property, tokens = "background-color", onlyColour(tokens)
+	}
+	if value, ok := safeValue(property, tokens); ok && properties[property] {
+		return property + ":" + value, word
+	}
+	return "", ""
 }
 
 // notColours are the other words that a background may have.
@@ -111,7 +120,7 @@ func onlyColour(tokens []css.Token) []css.Token {
 
 // safeValue writes the value again if each token of it is harmless: words, positive numbers, quoted names and
 // colours. Escapes are refused, as no real email needs them.
-func safeValue(tokens []css.Token) (string, bool) {
+func safeValue(property string, tokens []css.Token) (string, bool) {
 	var value strings.Builder
 	open := false
 	for _, t := range tokens {
@@ -121,8 +130,10 @@ func safeValue(tokens []css.Token) (string, bool) {
 		switch t.TokenType {
 		case css.IdentToken, css.HashToken, css.CommaToken, css.WhitespaceToken:
 		case css.NumberToken, css.PercentageToken, css.DimensionToken:
-			n, err := strconv.ParseFloat(string(t.Data[:tdewolff.Number(t.Data)]), 64)
-			if err != nil || t.Data[0] == '-' || n > maxNumber {
+			end := tdewolff.Number(t.Data)
+			n, err := strconv.ParseFloat(string(t.Data[:end]), 64)
+			closer := property == "letter-spacing" && n >= -maxCloser && strings.EqualFold(string(t.Data[end:]), "px")
+			if err != nil || t.Data[0] == '-' && !closer || n > maxNumber {
 				return "", false
 			}
 		case css.StringToken:

@@ -12,7 +12,8 @@ the email apart, [mimetype](https://github.com/gabriel-vasile/mimetype) to tell 
 [bluemonday](https://github.com/microcosm-cc/bluemonday) to pick what may stay of its HTML, and
 [tdewolff/parse](https://github.com/tdewolff/parse), [go-premailer](https://github.com/vanng822/go-premailer) and
 [csscolorparser](https://github.com/mazznoer/csscolorparser) to read the styles in it and leave out text that nobody
-would see. No library was good enough at finding quotes, so those rules are ours.
+would see. What is safe of its style sheets stays, in an `@scope`, so that it fits a phone and dark mode but can't touch the
+page that shows it. No library was good enough at finding quotes, so those rules are ours.
 What SES's own checks say about its sender, spam and viruses comes from
 [`internal/verdict`](internal/verdict/verdict.go).
 
