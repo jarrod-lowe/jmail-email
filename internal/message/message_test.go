@@ -85,8 +85,12 @@ func TestOrdinaryEmail(t *testing.T) {
 			person(contract.RoleTo, "Bob", "bob@example.org"), person(contract.RoleCc, "", "carol@example.org"),
 		},
 		DeliveredTo: []string{"me@example.org"},
-		Variables:   map[string]any{"suspect": false},
-		Hints:       contract.Hints{Canary: "canary-1"},
+		Threading: contract.Threading{
+			Own: "id:1@example.com", Joins: []string{"id:0@example.com", "id:a@example.com"},
+			Weak: &contract.Weak{Key: "subject:lunch", WithinDays: 30, SharedParticipant: true},
+		},
+		Variables: map[string]any{"suspect": false},
+		Hints:     contract.Hints{Canary: "canary-1"},
 	}
 	if !reflect.DeepEqual(m.Envelope, want) {
 		t.Errorf("the envelope is %+v, want %+v", m.Envelope, want)

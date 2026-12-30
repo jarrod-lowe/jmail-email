@@ -92,6 +92,7 @@ func Read(d Delivery, raw []byte) (Email, error) {
 			Title:          t.text(h.Subject, maxTitle),
 			Preview:        t.text(b.Preview(), maxPreview),
 			Participants:   t.participants(h),
+			Threading:      threading(h),
 			Variables:      map[string]any{contract.VariableSuspect: found.Suspect},
 		},
 		Content: content,
@@ -169,7 +170,9 @@ func (t *trimmer) participants(h header.Header) []contract.Participant {
 	return atMost(t, all, maxParticipants)
 }
 
-// fit leaves out the last participants if the envelope would be too long as JSON. Nothing else in it can be that long.
+// fit leaves out the last participants if the envelope would be too long as JSON. The rest of it can only be too long if
+// it has the most files and addresses, with the longest names, and thread keys. Then it leaves out the keys, as core must
+// have the message.
 func (t *trimmer) fit(m *typekit.Message) error {
 	rest := m.Envelope
 	rest.Participants = nil
@@ -177,24 +180,31 @@ func (t *trimmer) fit(m *typekit.Message) error {
 		rest.Files = append(rest.Files, contract.File{ID: f.ID, Role: f.Role, Name: f.Name})
 	}
 	left := contract.MaxEnvelopeBytes - envelopeRoom
-	for i, part := range append([]any{rest}, anys(m.Envelope.Participants)...) {
-		data, err := json.Marshal(part)
-		if err != nil {
-			return errors.New("the envelope can't be written as JSON") // the cause could have a value in it
+	length, err := jsonSize(rest)
+	if err == nil && length > left {
+		m.Envelope.Threading, rest.Threading = contract.Threading{}, contract.Threading{}
+		length, err = jsonSize(rest)
+	}
+	if err != nil {
+		return err
+	}
+	left -= length
+	for i, p := range m.Envelope.Participants {
+		if length, err = jsonSize(p); err != nil {
+			return err
 		}
-		left -= len(data) + len(",")
-		if left < 0 && i > 0 {
-			m.Envelope.Participants = atMost(t, m.Envelope.Participants, i-1)
+		if left -= length + len(","); left < 0 {
+			m.Envelope.Participants = atMost(t, m.Envelope.Participants, i)
 			return nil
 		}
 	}
 	return nil
 }
 
-func anys[T any](list []T) []any {
-	all := make([]any, len(list))
-	for i, v := range list {
-		all[i] = v
+func jsonSize(v any) (int, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return 0, errors.New("the envelope can't be written as JSON") // the cause could have a value in it
 	}
-	return all
+	return len(data), nil
 }
