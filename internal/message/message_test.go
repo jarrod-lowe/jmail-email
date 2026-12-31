@@ -77,11 +77,13 @@ func TestOrdinaryEmail(t *testing.T) {
 	person := func(role contract.Role, name, address string) contract.Participant {
 		return contract.Participant{Role: role, Name: name, Address: contract.Address{Kind: "email", Value: address}}
 	}
+	from := person(contract.RoleFrom, "Renée", "renee@example.com")
+	from.Domains = []string{"example.com"}
 	want := contract.Envelope{
 		DedupeKey: m.Envelope.DedupeKey, DeliveryID: "ses-1", Direction: contract.DirectionIn, SortAt: received,
 		SenderVerified: contract.VerifiedYes, Title: "Lunch", Preview: "Hello",
 		Participants: []contract.Participant{
-			person(contract.RoleFrom, "Renée", "renee@example.com"), person(contract.RoleTo, "", "me@example.org"),
+			from, person(contract.RoleTo, "", "me@example.org"),
 			person(contract.RoleTo, "Bob", "bob@example.org"), person(contract.RoleCc, "", "carol@example.org"),
 		},
 		DeliveredTo: []string{"me@example.org"},
@@ -170,6 +172,48 @@ func TestCutsKeepWhatTheyCan(t *testing.T) {
 	}
 	if from := m.Envelope.Participants[0]; from.Name != strings.Repeat("n", 500) || from.Address.Value != "a@example.com" {
 		t.Errorf("the sender is %+v", from)
+	}
+}
+
+// A stranger writes the domains, and core would refuse the whole email if they broke its contract. build checks that.
+func TestDomainsOfTheSender(t *testing.T) {
+	for name, tc := range map[string]struct {
+		domain string
+		want   int // how many domains
+	}{
+		"ordinary":           {"mail.shop.co.nz", 2},
+		"the most labels":    {strings.Repeat("a.", 125) + "nz", 125},
+		"the longest":        {strings.Repeat("a.", 125) + "com", 125},
+		"too long":           {strings.Repeat("a.", 126) + "com", 0},
+		"far too long":       {strings.Repeat("a.", 450) + "com", 0},
+		"not ASCII":          {strings.Repeat("ā.", 100) + "\uff20.com", 0},
+		"only dots":          {"...", 0},
+		"a literal":          {"[192.0.2.1]", 0},
+		"one label":          {"localhost", 1},
+		"a public suffix":    {"github.io", 1},
+		"not a name for DNS": {"!$%.-_-.*", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := build(t, delivery(), "From: a@"+tc.domain+"\r\nTo: b@mail.shop.example\r\nCc: c@mail.shop.example\r\n\r\n")
+			people := m.Envelope.Participants
+			if len(people) != 3 || people[0].Role != contract.RoleFrom {
+				t.Fatalf("the participants are %+v", people)
+			}
+			if got := people[0].Domains; len(got) != tc.want {
+				t.Errorf("there are %d domains, want %d: %q", len(got), tc.want, got)
+			}
+			if people[1].Domains != nil || people[2].Domains != nil {
+				t.Errorf("a recipient has domains: %+v", people[1:])
+			}
+		})
+	}
+}
+
+// Many senders with many domains each would make more than an envelope takes.
+func TestManySendersWithManyDomains(t *testing.T) {
+	m := build(t, delivery(), "From: a@example.com"+strings.Repeat(",\r\n a@"+strings.Repeat("a.", 125)+"nz", 900)+"\r\n\r\n")
+	if n := len(m.Envelope.Participants); n < 2 || n >= 900 || !m.Envelope.Hints.Truncated {
+		t.Errorf("%d participants are left, and truncated is %v", n, m.Envelope.Hints.Truncated)
 	}
 }
 

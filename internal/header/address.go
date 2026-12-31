@@ -2,12 +2,15 @@ package header
 
 import (
 	"net/mail"
+	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/jarrod-lowe/jmail-email/internal/charset"
 )
@@ -15,6 +18,33 @@ import (
 // Address is somebody in a header. Value is a NormalAddress, and Name is for showing.
 type Address struct {
 	Name, Value string
+}
+
+// maxName is the longest name in DNS, in bytes.
+const maxName = 253
+
+// Domains gives the address's domain and each one above it that has the same owner, the nearest first. It stops below a
+// public suffix, such as co.nz or github.io, as anybody can have a name there. There are none if the domain can't be a
+// name in DNS.
+func (a Address) Domains() []string {
+	domain := a.Value[strings.LastIndexByte(a.Value, '@')+1:]
+	if len(domain) > maxName || slices.Contains(strings.Split(domain, "."), "") || strings.HasPrefix(domain, "[") ||
+		strings.ContainsFunc(domain, charset.NotASCII) { // the list has only ASCII, so it would miss a suffix
+		return nil
+	}
+	if _, err := netip.ParseAddr(domain); err == nil {
+		return nil
+	}
+	all := []string{domain}
+	top, err := publicsuffix.EffectiveTLDPlusOne(domain)
+	if err != nil { // it is a public suffix itself
+		return all
+	}
+	for domain != top {
+		_, domain, _ = strings.Cut(domain, ".")
+		all = append(all, domain)
+	}
+	return all
 }
 
 // special is what a local part may have only in quotes, and a domain not at all.
