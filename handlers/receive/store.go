@@ -36,7 +36,7 @@ func (h *Handler) store(ctx context.Context, from string, m queue.Message[Delive
 			failed = append(failed, err)
 		}
 	}
-	slog.InfoContext(ctx, "stored the email", "queue", from, "message_id", m.ID, "try", m.Try,
+	slog.InfoContext(ctx, "stored the email", "queue", from, "message_id", m.ID, "correlation_id", m.Body.SESMessageID, "try", m.Try,
 		"bytes", len(raw), "accounts", len(found.accounts)-len(failed), "failed", len(failed))
 	return errors.Join(failed...)
 }

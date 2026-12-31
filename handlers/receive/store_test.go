@@ -111,6 +111,9 @@ func TestStores(t *testing.T) {
 	if got := decode(t, unrouted.sent[0]).Recipients; !slices.Equal(got, []string{"nobody@madeup.example"}) {
 		t.Errorf("unrouted got %q", got)
 	}
+	if !strings.Contains(log.String(), `"msg":"stored the email","queue":"received","message_id":"m1","correlation_id":"made-up-message-1"`) {
+		t.Errorf("the log can't be followed by SES's message ID: %s", log)
+	}
 	for _, secret := range []string{"account1", "example", "ecret"} {
 		if strings.Contains(log.String(), secret) {
 			t.Errorf("the log has %q", secret)
