@@ -39,6 +39,19 @@ What SES's own checks say about its sender, spam and viruses comes from
 [`content.go`](internal/message/content.go) puts the HTML in a file, `html`. If the texts alone are still too long, it cuts
 them and puts the whole text in a file, `text`.
 
+**What sort of sender it is, is a guess.** [`sender.go`](internal/message/sender.go) makes it from the headers alone, which a
+stranger wrote, and takes the first of these that fits:
+
+- `bulk`: the email has a `List-Unsubscribe` or `List-Id`, or its `Precedence` is `bulk` or `list`.
+- `organisation`: the part of the From address before the @ is that of a role, or has one as a word, as in `orders-nz@`.
+- `person`: the address is at a provider of personal mailboxes, such as `gmail.com`.
+- `unknown`: anything else, such as somebody at work, or an email that doesn't have exactly one From address.
+
+The lists of roles and providers are short and ours, as those of the libraries take some companies for people. The
+email is `automatic` if its `Auto-Submitted` header says that a program sent it. An email that is `bulk` is automatic only if
+it is an automatic reply, and an automatic reply isn't `bulk` for its `Precedence` alone, as Gmail's holiday replies have one.
+Nothing here knows any single service, so it never says `notification`: that is for a rule in core.
+
 **The same email is stored once,** however often it comes. [`dedupe.go`](internal/message/dedupe.go) decides what the same
 email is.
 
