@@ -241,6 +241,32 @@ func TestDate(t *testing.T) {
 	}
 }
 
+func TestKeyword(t *testing.T) {
+	tests := []struct{ name, block, want string }{
+		{"plain", "Auto-Submitted: no\r\n", "no"},
+		{"capitals", "AUTO-SUBMITTED: Auto-Replied\r\n", "auto-replied"},
+		{"parameters", "Auto-Submitted: no;a=b; c=\"(\"\r\n", "no"},
+		{"comments", "Auto-Submitted: (a (b); c) no(d)\r\n", "no"},
+		{"an escaped bracket", "Auto-Submitted: (a \\) b) no\r\n", "no"},
+		{"an open bracket", "Auto-Submitted: no (a\r\n", "no"},
+		{"only a comment", "Auto-Submitted: (no)\r\n", ""},
+		{"empty", "Auto-Submitted:\r\n", ""},
+		{"none", "Subject: no\r\n", ""},
+		{"two", "Auto-Submitted: no\r\nAuto-Submitted: auto-replied\r\n", "no"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, err := Read(bufio.NewReader(strings.NewReader(tt.block + "\r\n")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := h.Keyword("auto-submitted"); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLinks(t *testing.T) {
 	tests := []struct {
 		name, value string
@@ -321,6 +347,7 @@ func TestHostileTime(t *testing.T) {
 			h := parse(t, block)
 			h.Text("Subject")
 			h.Links("References")
+			h.Keyword("References")
 			took := time.Since(start)
 			t.Log(took)
 			if took > 5*time.Second {

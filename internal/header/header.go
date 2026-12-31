@@ -102,6 +102,16 @@ func (h Header) Links(name string) []string {
 	return links
 }
 
+// Keyword gives the keyword that starts the first header with this name, such as Auto-Submitted, in lower case. What
+// follows it isn't part of it, and neither are comments. It is empty if there is none.
+func (h Header) Keyword(name string) string {
+	words := strings.Fields(entries(h.First(name))[0].bare)
+	if len(words) == 0 {
+		return ""
+	}
+	return lower(words[0])
+}
+
 // First gives the first header with this name as it was written, like Fields. It is empty if there is none.
 func (h Header) First(name string) string {
 	for _, f := range h.Fields {

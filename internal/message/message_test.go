@@ -91,8 +91,9 @@ func TestOrdinaryEmail(t *testing.T) {
 			Own: "id:1@example.com", Joins: []string{"id:0@example.com", "id:a@example.com"},
 			Weak: &contract.Weak{Key: "subject:lunch", WithinDays: 30, SharedParticipant: true},
 		},
-		Variables: map[string]any{"suspect": false},
-		Hints:     contract.Hints{Canary: "canary-1"},
+		SenderKind: contract.SenderBulk,
+		Variables:  map[string]any{"suspect": false, "automatic": false},
+		Hints:      contract.Hints{Canary: "canary-1"},
 	}
 	if !reflect.DeepEqual(m.Envelope, want) {
 		t.Errorf("the envelope is %+v, want %+v", m.Envelope, want)
@@ -353,6 +354,7 @@ func FuzzRead(f *testing.F) {
 	f.Add([]byte(ordinary))
 	f.Add([]byte("From: \xff <a@b>, =?utf-8?Q?=00=ff?= <\"a b\"@c>\nMessage-ID: x y\nList-Id: <>\nDate: 1 Jan 0001 00:00 +2300\nReply-To: <a@b>\n\nx"))
 	f.Add([]byte("List-Unsubscribe: <HTTP:>, <mailto:\xe9>\nReferences: <\x80> <<>> <a\nSender: \n\n"))
+	f.Add([]byte("From: no-reply.2@Yahoo.co.nz\nAuto-Submitted: ((a) \"b;) no ; c=(\nPrecedence: (\\)) bulk\n\n"))
 	f.Add([]byte(withFiles))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		build(t, delivery(), string(raw))

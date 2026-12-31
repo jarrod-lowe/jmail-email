@@ -84,16 +84,18 @@ func Read(d Delivery, raw []byte) (Email, error) {
 	if err != nil {
 		return Email{}, err
 	}
+	kind, automatic := sender(h)
 	m := typekit.Message{
 		Envelope: contract.Envelope{
 			DedupeKey: dedupeKey(h, raw, rest, found.Suspect), DeliveryID: d.ID,
 			Direction: contract.DirectionIn, SortAt: d.ReceivedAt.UTC(),
 			SenderVerified: found.SenderVerified,
+			SenderKind:     kind,
 			Title:          t.text(h.Subject, maxTitle),
 			Preview:        t.text(b.Preview(), maxPreview),
 			Participants:   t.participants(h),
 			Threading:      threading(h),
-			Variables:      map[string]any{contract.VariableSuspect: found.Suspect},
+			Variables:      map[string]any{contract.VariableSuspect: found.Suspect, contract.VariableAutomatic: automatic},
 		},
 		Content: content,
 		Files:   append([]typekit.File{{ID: "raw", Role: contract.FileRaw, MediaType: "message/rfc822", Data: raw}}, files...),
