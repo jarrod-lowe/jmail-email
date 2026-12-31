@@ -193,8 +193,8 @@ func TestReceivedSendsWhatNobodyOwnsToUnrouted(t *testing.T) {
 	}
 	delete(line, "time")
 	want := map[string]any{
-		"level": "INFO", "msg": "looked up the recipients", "queue": "received", "message_id": "m1", "try": 1.0,
-		"recipients": 2.0, "accounts": 0.0, "unowned": 2.0,
+		"level": "INFO", "msg": "looked up the recipients", "queue": "received", "message_id": "m1", "correlation_id": "made-up-message-1",
+		"try": 1.0, "recipients": 2.0, "accounts": 0.0, "unowned": 2.0,
 	}
 	if !reflect.DeepEqual(line, want) {
 		t.Errorf("the log has %v, want %v", line, want)

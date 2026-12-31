@@ -45,7 +45,7 @@ func (h *Handler) owners(ctx context.Context, from string, m queue.Message[Deliv
 		}
 		found.accounts[account] = addOnce(found.accounts[account], address)
 	}
-	slog.InfoContext(ctx, "looked up the recipients", "queue", from, "message_id", m.ID, "try", m.Try,
+	slog.InfoContext(ctx, "looked up the recipients", "queue", from, "message_id", m.ID, "correlation_id", m.Body.SESMessageID, "try", m.Try,
 		"recipients", len(m.Body.Recipients), "accounts", len(found.accounts), "unowned", len(found.unowned))
 	return found, nil
 }

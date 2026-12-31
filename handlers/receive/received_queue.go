@@ -18,6 +18,9 @@ import (
 // A message can come twice, and not in the order of sending.
 //
 // The log has the text of the error, so it must not hold what is in the message.
+//
+// correlation_id in the log is SES's message ID, by which the email can be followed: ses-mail logs it, and core gets it as
+// the delivery's ID and logs it too.
 func (h *Handler) Received(ctx context.Context, m queue.Message[Delivery]) error {
 	ctx, cancel := context.WithTimeout(ctx, handleLimit)
 	defer cancel()
