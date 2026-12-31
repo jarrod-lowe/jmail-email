@@ -54,6 +54,60 @@ func TestNormalAddress(t *testing.T) {
 	}
 }
 
+func TestDomains(t *testing.T) {
+	label := strings.Repeat("a", 60)
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		{"a@shop.example", []string{"shop.example"}},
+		{"a@mail.shop.example", []string{"mail.shop.example", "shop.example"}},
+		{"a@x.shop.co.nz", []string{"x.shop.co.nz", "shop.co.nz"}},
+		{"a@1.2.shop.co.nz", []string{"1.2.shop.co.nz", "2.shop.co.nz", "shop.co.nz"}},
+		{`"b@shop.co.nz"@MAIL.Shop.example`, []string{"mail.shop.example", "shop.example"}},
+		{"a@x.bücher.example", []string{"x.xn--bcher-kva.example", "xn--bcher-kva.example"}},
+
+		// Where anybody can have a name, the owner of one isn't the owner of another.
+		{"a@mail.someone.github.io", []string{"mail.someone.github.io", "someone.github.io"}},
+		{"a@x.shop.公司.cn", []string{"x.shop.xn--55qx5d.cn", "shop.xn--55qx5d.cn"}},
+		{"a@x.shop.anything.ck", []string{"x.shop.anything.ck", "shop.anything.ck"}}, // *.ck is in the list
+		{"a@x.www.ck", []string{"x.www.ck", "www.ck"}},                               // and !www.ck
+
+		// Nothing above these has the same owner.
+		{"a@github.io", []string{"github.io"}},
+		{"a@co.nz", []string{"co.nz"}},
+		{"a@com", []string{"com"}},
+		{"a@localhost", []string{"localhost"}},
+
+		// These aren't names in DNS.
+		{"a@[192.0.2.1]", nil},
+		{"a@[ipv6:2001:db8::1]", nil},
+		{"a@192.0.2.1", nil},
+		{"a@shop.example.", nil},
+		{"a@.shop.example", nil},
+		{"a@mail..shop.example", nil},
+		{"a@.", nil},
+		{"a@foo\uff20bar.公司.cn", nil}, // it has no ASCII form, and the list has only those
+		{"a@" + strings.Repeat(label+".", 4) + "a.example", []string{
+			strings.Repeat(label+".", 4) + "a.example", strings.Repeat(label+".", 3) + "a.example",
+			strings.Repeat(label+".", 2) + "a.example", label + ".a.example", "a.example",
+		}}, // 253 characters
+		{"a@" + strings.Repeat(label+".", 4) + "aa.example", nil},
+	}
+	for _, tt := range tests {
+		value, ok := NormalAddress(tt.in)
+		if !ok {
+			t.Errorf("%q isn't an address", tt.in)
+		}
+		if got := (Address{Value: value}).Domains(); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("the domains of %q are %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	if got := (Address{}).Domains(); got != nil {
+		t.Errorf("no address has the domains %q", got)
+	}
+}
+
 func TestAddresses(t *testing.T) {
 	a, b := Address{"", "a@example.com"}, Address{"", "b@example.com"}
 	tests := []struct {

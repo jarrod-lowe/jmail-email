@@ -26,7 +26,9 @@ What SES's own checks say about its sender, spam and viruses comes from
    it may not read `ses-mail`'s storage. An email that `ses-mail` no longer has fails.
 3. **It stores the email in core for each account that owns an address,** as [`internal/message`](internal/message/message.go)
    makes it: the subject, a preview, the people in it, whether SES trusts it, its text and safe HTML, and as files the raw
-   email, its attachments and its pictures. What only emails have is in `detail`, as [its
+   email, its attachments and its pictures. The sender also has `domains`: the domain of the address, and each one above it
+   that has the same owner, as the [Public Suffix List](https://publicsuffix.org) that is built into
+   [publicsuffix](https://pkg.go.dev/golang.org/x/net/publicsuffix) says. What only emails have is in `detail`, as [its
    schema](internal/message/schemas/email-1.json) says. [`threading.go`](internal/message/threading.go) makes the keys that
    core finds its thread by, from the IDs of the emails that it follows and from its subject. **An email that can't be parsed
    is stored too,** with whatever could be read.

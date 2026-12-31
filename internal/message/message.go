@@ -162,9 +162,13 @@ func (t *trimmer) participants(h header.Header) []contract.Participant {
 			if t.tooLong(a.Value, maxAddress) {
 				continue
 			}
-			all = append(all, contract.Participant{
+			p := contract.Participant{
 				Role: in.role, Address: contract.Address{Kind: Kind, Value: a.Value}, Name: t.text(a.Name, maxName),
-			})
+			}
+			if in.role == contract.RoleFrom { // the contract allows them on no other
+				p.Domains = a.Domains()
+			}
+			all = append(all, p)
 		}
 	}
 	return atMost(t, all, maxParticipants)
