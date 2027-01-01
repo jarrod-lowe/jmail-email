@@ -2,7 +2,9 @@ package receive
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -28,6 +30,66 @@ func TestManifest(t *testing.T) {
 	}
 	if m.Type != kind || !slices.Equal(m.AddressKinds, []string{kind}) || m.DetailSchema != message.DetailSchema {
 		t.Errorf("the manifest is for %q, with addresses of %q and the detail %q", m.Type, m.AddressKinds, m.DetailSchema)
+	}
+}
+
+// The manifest lists what emails can say, and no more. Core drops any other.
+func TestManifestHasTheVariables(t *testing.T) {
+	var listed struct {
+		Variables []struct {
+			Key    string   `json:"key"`
+			Kind   string   `json:"kind"`
+			Values []string `json:"values"`
+		} `json:"variables"`
+	}
+	if err := json.Unmarshal(manifest, &listed); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{} // what each can be, or nothing for any text
+	for _, v := range listed.Variables {
+		if (v.Kind == "choice") != (len(v.Values) > 0) || v.Kind != "choice" && v.Kind != "text" {
+			t.Errorf("%s is a %q of %q", v.Key, v.Kind, v.Values)
+		}
+		want[v.Key] = slices.Sorted(slices.Values(v.Values))
+	}
+
+	said := map[string]map[string]bool{}
+	results := []string{"PASS", "GRAY", "FAIL", "PROCESSING_FAILED"} // all that SES has
+	for _, spam := range results {
+		for _, virus := range results {
+			email, err := message.Read(message.Delivery{
+				ID: "1", ReceivedAt: time.Now(), Verdicts: message.Verdicts{DMARC: "PASS", Spam: spam, Virus: virus},
+			}, []byte("List-Id: <club.example>\r\n\r\nHello\r\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := email.Message([]string{"me@example.com"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for key, value := range m.Envelope.Variables {
+				if key == contract.VariableSuspect || key == contract.VariableAutomatic { // every type has these
+					continue
+				}
+				text, ok := value.(string)
+				if !ok {
+					t.Fatalf("%s is a %T", key, value)
+				}
+				if said[key] == nil {
+					said[key] = map[string]bool{}
+				}
+				if want[key] != nil {
+					said[key][text] = true
+				}
+			}
+		}
+	}
+	got := map[string][]string{}
+	for key, values := range said {
+		got[key] = slices.Sorted(maps.Keys(values))
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("emails say %q, and the manifest has %q", got, want)
 	}
 }
 

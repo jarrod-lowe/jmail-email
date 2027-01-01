@@ -92,7 +92,7 @@ func TestOrdinaryEmail(t *testing.T) {
 			Weak: &contract.Weak{Key: "subject:lunch", WithinDays: 30, SharedParticipant: true},
 		},
 		SenderKind: contract.SenderBulk,
-		Variables:  map[string]any{"suspect": false, "automatic": false},
+		Variables:  map[string]any{"suspect": false, "automatic": false, "scan": "clean", "list": "lunch.example.com"},
 		Hints:      contract.Hints{Canary: "canary-1"},
 	}
 	if !reflect.DeepEqual(m.Envelope, want) {
@@ -134,6 +134,35 @@ func TestVerdicts(t *testing.T) {
 	unknown.Verdicts.Virus = ""
 	if _, err := Read(unknown, []byte(ordinary)); err == nil {
 		t.Error("an email with no verdict on viruses is taken")
+	}
+}
+
+func TestVariables(t *testing.T) {
+	for name, tc := range map[string]struct {
+		header      string
+		spam, virus string
+		scan        string
+		list        any // nil if there is none
+	}{
+		"nothing to say":      {"", "PASS", "PASS", "clean", nil},
+		"SES couldn't tell":   {"", "GRAY", "PASS", "unsure", nil},
+		"a check didn't work": {"", "PASS", "PROCESSING_FAILED", "unchecked", nil},
+		"spam":                {"", "FAIL", "PASS", "spam", nil},
+		"a virus":             {"", "FAIL", "FAIL", "virus", nil},
+		"a list":              {"List-Id: The club <Club.Shop.Example>\r\n", "PASS", "PASS", "clean", "Club.Shop.Example"},
+		"a list, bare":        {"List-Id: club.shop.example\r\n", "PASS", "PASS", "clean", "club.shop.example"},
+		"an empty list":       {"List-Id:\r\n", "PASS", "PASS", "clean", nil},
+		"the longest list":    {"List-Id: <" + strings.Repeat("a", 500) + ">\r\n", "PASS", "PASS", "clean", strings.Repeat("a", 500)},
+		"too long a list":     {"List-Id: <" + strings.Repeat("a", 501) + ">\r\n", "PASS", "PASS", "clean", nil}, // and not a part of it
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := delivery()
+			d.Verdicts.Spam, d.Verdicts.Virus = tc.spam, tc.virus
+			got := build(t, d, tc.header+"From: a@example.com\r\n\r\nHello\r\n").Envelope.Variables
+			if list, has := got["list"]; got["scan"] != tc.scan || list != tc.list || has != (tc.list != nil) {
+				t.Errorf("it has %v", got)
+			}
+		})
 	}
 }
 
