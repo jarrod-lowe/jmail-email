@@ -11,7 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.3
 	github.com/aws/smithy-go v1.33.0
 	github.com/gabriel-vasile/mimetype v1.4.17
-	github.com/jarrod-lowe/jmail-core/contract v0.2.0
+	github.com/jarrod-lowe/jmail-core/contract v0.3.0
 	github.com/jarrod-lowe/jmail-core/typekit v0.2.0
 	github.com/jhillyerd/enmime/v2 v2.6.0
 	github.com/mazznoer/csscolorparser v0.2.0

@@ -77,8 +77,8 @@ github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 h1:vzlTzzi4tHLa/JQdIE5LeXw6SEX
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0/go.mod h1:FHXQZnW5pA0txiMr3jApv9uNJzZ+7mYZd+u+PPenCFU=
 github.com/inbucket/html2text v1.0.0 h1:N5kza++4uBBDJ2Z3KUnTRyPNoBcW+YfOgNiNmNB+sgs=
 github.com/inbucket/html2text v1.0.0/go.mod h1:5TrhXQKGU+LXurODaSm55Y9eXoPBRnYiOz4x2XfUoJU=
-github.com/jarrod-lowe/jmail-core/contract v0.2.0 h1:snvJuO1BABUZV4a7+baCdFgqzDBM/m+7lOlbtSMteBE=
-github.com/jarrod-lowe/jmail-core/contract v0.2.0/go.mod h1:4aIrF7+cCmprqEWtTQEM6pgYb2B5WbJT0+s6l43PdXU=
+github.com/jarrod-lowe/jmail-core/contract v0.3.0 h1:Lu4pRbQ/21TkR0B0SoFvlshyioHmGZNOqJUgiqn4OuA=
+github.com/jarrod-lowe/jmail-core/contract v0.3.0/go.mod h1:4aIrF7+cCmprqEWtTQEM6pgYb2B5WbJT0+s6l43PdXU=
 github.com/jarrod-lowe/jmail-core/typekit v0.2.0 h1:XBBwumMvo2R4/DB0LyQghxnemdxzV63MvtMeu+RGoGA=
 github.com/jarrod-lowe/jmail-core/typekit v0.2.0/go.mod h1:M/0wH4mwJ0REdwrQfLTYp922aL+EDM4uhi90dKJKeA8=
 github.com/jhillyerd/enmime/v2 v2.6.0 h1:IB79Mi1EVHGl/rFvNEAjHDsj6q9uZ4zF9zJbKFHQrww=
