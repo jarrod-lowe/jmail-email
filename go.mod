@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-lambda-go v1.55.1
 	github.com/aws/aws-sdk-go-v2 v1.51.3
 	github.com/aws/aws-sdk-go-v2/config v1.34.4
-	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.3
+	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.3
 	github.com/aws/smithy-go v1.33.0
 	github.com/gabriel-vasile/mimetype v1.4.17
 	github.com/jarrod-lowe/jmail-core/contract v0.3.0
