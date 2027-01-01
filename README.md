@@ -52,6 +52,14 @@ email is `automatic` if its `Auto-Submitted` header says that a program sent it.
 it is an automatic reply, and an automatic reply isn't `bulk` for its `Precedence` alone, as Gmail's holiday replies have one.
 Nothing here knows any single service, so it never says `notification`: that is for a rule in core.
 
+**Rules in core can go by two things that only an email has:**
+
+- `scan`: what SES's spam and virus checks found, which is `clean`, `spam`, `virus`, `unsure` if SES couldn't tell, or
+  `unchecked` if a check didn't work.
+- `list`: the ID of the mailing list, from `List-Id`, as it is written there. It is missing if it has over 500 characters.
+
+[`manifest.json`](handlers/receive/manifest.json) lists them, with their names and what each means. Core drops one that isn't there.
+
 **The same email is stored once,** however often it comes. [`dedupe.go`](internal/message/dedupe.go) decides what the same
 email is.
 

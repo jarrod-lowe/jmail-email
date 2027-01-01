@@ -31,6 +31,7 @@ const (
 	maxParticipants = 1000
 	maxDeliveredTo  = 100
 	maxCanary       = 200
+	maxVariable     = 500
 
 	// typekit adds its own part to the envelope, and participants need their brackets.
 	envelopeRoom = 1000
@@ -95,7 +96,7 @@ func Read(d Delivery, raw []byte) (Email, error) {
 			Preview:        t.text(b.Preview(), maxPreview),
 			Participants:   t.participants(h),
 			Threading:      threading(h),
-			Variables:      map[string]any{contract.VariableSuspect: found.Suspect, contract.VariableAutomatic: automatic},
+			Variables:      variables(h, found, automatic),
 		},
 		Content: content,
 		Files:   append([]typekit.File{{ID: "raw", Role: contract.FileRaw, MediaType: "message/rfc822", Data: raw}}, files...),
@@ -117,6 +118,18 @@ func (e Email) Message(recipients []string) (typekit.Message, error) {
 	}
 	m.Envelope.Hints.Truncated = m.Envelope.Hints.Truncated || t.cut
 	return m, nil
+}
+
+// variables are what a rule can go by. Those that not every type has are in the manifest too, or core drops them.
+func variables(h header.Header, found verdict.Result, automatic bool) map[string]any {
+	all := map[string]any{
+		contract.VariableSuspect: found.Suspect, contract.VariableAutomatic: automatic, "scan": string(found.Scan),
+	}
+	// A part of an ID could be that of another list. The message isn't truncated without it, as it is in the detail.
+	if id := listID(h.Text("List-Id")); id != "" && utf8.RuneCountInString(id) <= maxVariable {
+		all["list"] = id
+	}
+	return all
 }
 
 // trimmer cuts what is too long, and remembers that it did.
